@@ -1,4 +1,4 @@
-/* GERADO por ferramentas/extrair_desenho.py a partir do dredin.js do Kit na tag gabarito-v24 — não editar. */
+/* GERADO por ferramentas/extrair_desenho.py a partir do dredin.js do Kit na tag gabarito-v25 — não editar. */
 /* =====================================================================
    DRE no padrão da empresa ("DRE DINÂMICO" do Painel de Resultado)
    ---------------------------------------------------------------------
@@ -303,20 +303,15 @@ body.dd-imprimindo *{visibility:hidden}body.dd-imprimindo .dd-imp,body.dd-imprim
     };
   }
 
-  /* Monta o HTML da tabela. visao = 'mes' | 'evol'. recolhidas = Set dos grupos abertos. */
-  function htmlTabela(molde, dados, sel, visao, abertos) {
-    const est = molde.estilos, linhas = molde.linhas;
-    const cab = cabecalho(sel);
-    const px = w => Math.round(w * 7);
-    let colunas, cabecalhoEvol = null;
+  /* Colunas da visão e leitura dos valores — as mesmas para a tela (htmlTabela) e para o Excel (planilhaXlsx). */
+  function colunasDaVisao(molde, dados, sel, visao) {
+    let colunas;
     if (visao === 'evol') {
       colunas = [{ k: 'B' }, { k: 'I', largura: molde.colunas.I }].concat(rng(1, 12).map(m => ({ k: 'E', mes: m, largura: 12.5 })), [{ k: 'K', total: true, largura: 14.8 }]);
-      cabecalhoEvol = true;
     } else {
       colunas = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'].map(k => ({ k, largura: molde.colunas[k] }));
     }
     colunas.forEach(c => { c.largura = c.largura || molde.colunas[c.k] || 8.43; });
-    // valores
     let leitura;
     if (visao === 'mes') leitura = grade(molde, dados, sel);
     else {
@@ -326,6 +321,15 @@ body.dd-imprimindo *{visibility:hidden}body.dd-imprimindo .dd-imp,body.dd-imprim
         else if (c.total) { const ler = avaliador(molde, dados, sel.unidade, { E: { src: 'REAL', ano: sel.ano, meses: [12] }, K: { src: 'REAL', ano: sel.ano, meses: rng(1, 12) } }, 12); leitura[i] = r => ler('K', r); }
       });
     }
+    return { colunas, leitura };
+  }
+
+  /* Monta o HTML da tabela. visao = 'mes' | 'evol'. recolhidas = Set dos grupos abertos. */
+  function htmlTabela(molde, dados, sel, visao, abertos) {
+    const est = molde.estilos, linhas = molde.linhas;
+    const cab = cabecalho(sel);
+    const px = w => Math.round(w * 7);
+    const { colunas, leitura } = colunasDaVisao(molde, dados, sel, visao);
     const larguraTotal = colunas.reduce((a, c) => a + px(c.largura), 0);
     let h = '<table class="dd" style="width:' + larguraTotal + 'px"><colgroup>' + colunas.map(c => '<col style="width:' + px(c.largura) + 'px">').join('') + '</colgroup><tbody>';
     // grupos: uma linha oculta pertence à última linha visível anterior
@@ -388,6 +392,134 @@ body.dd-imprimindo *{visibility:hidden}body.dd-imprimindo .dd-imp,body.dd-imprim
     return { html: h, largura: larguraTotal, altura: alturaTotal };
   }
 
+  /* ---------------- Excel (.xlsx) ----------------
+     A visão da tela (mês e acumulado | evolutivo), unidade e ano escolhidos, com o desenho da planilha: fontes, cores, bordas,
+     formato de número, larguras e alturas. Todas as aberturas saem abertas e agrupadas (botões +/− do Excel, à esquerda).
+     Valores gravados como número (o formato da célula é o mesmo da tela). Sem biblioteca: zip sem compressão. */
+  const CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = t[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  })();
+  function zip(arquivos) {               // [[nome, texto]] -> Blob .xlsx
+    const enc = new TextEncoder(), d = new Date();
+    const hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dia = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const partes = [], central = []; let pos = 0;
+    arquivos.forEach(([nome, texto]) => {
+      const nb = enc.encode(nome), cb = enc.encode(texto), crc = CRC(cb);
+      const loc = new DataView(new ArrayBuffer(30));
+      loc.setUint32(0, 0x04034b50, true); loc.setUint16(4, 20, true); loc.setUint16(6, 0x0800, true); loc.setUint16(10, hora, true); loc.setUint16(12, dia, true);
+      loc.setUint32(14, crc, true); loc.setUint32(18, cb.length, true); loc.setUint32(22, cb.length, true); loc.setUint16(26, nb.length, true);
+      partes.push(new Uint8Array(loc.buffer), nb, cb);
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true); cen.setUint16(12, hora, true); cen.setUint16(14, dia, true);
+      cen.setUint32(16, crc, true); cen.setUint32(20, cb.length, true); cen.setUint32(24, cb.length, true); cen.setUint16(28, nb.length, true); cen.setUint32(42, pos, true);
+      central.push(new Uint8Array(cen.buffer), nb);
+      pos += 30 + nb.length + cb.length;
+    });
+    const tam = central.reduce((s, p) => s + p.length, 0), fim = new DataView(new ArrayBuffer(22));
+    fim.setUint32(0, 0x06054b50, true); fim.setUint16(8, arquivos.length, true); fim.setUint16(10, arquivos.length, true); fim.setUint32(12, tam, true); fim.setUint32(16, pos, true);
+    return new Blob(partes.concat(central, [new Uint8Array(fim.buffer)]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  const xesc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const NF_EMBUTIDO = { General: 0, '0': 1, '0.00': 2, '#,##0': 3, '#,##0.00': 4, '0%': 9, '0.00%': 10 };
+
+  /* devolve {arquivos, nomeAba}: as partes do .xlsx da visão escolhida */
+  function planilhaXlsx(molde, dados, sel, visao) {
+    const est = molde.estilos, cab = cabecalho(sel);
+    const { colunas, leitura } = colunasDaVisao(molde, dados, sel, visao);
+    const fontes = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'],
+      bordas = ['<border><left/><right/><top/><bottom/><diagonal/></border>'], formatos = [], xfs = [], idx = {};
+    const indice = (lista, xml) => { let i = lista.indexOf(xml); if (i < 0) { i = lista.length; lista.push(xml); } return i; };
+    const cor = c => '<color rgb="FF' + c + '"/>';
+    /* na tela, o evolutivo não estende títulos sobre as colunas vizinhas: lá "centerContinuous" vira "center" */
+    function xf(e, centraliza) {
+      e = e || {};
+      const k = JSON.stringify(e) + (centraliza ? '|c' : '');
+      if (k in idx) return idx[k];
+      const fonte = indice(fontes, '<font>' + (e.b ? '<b/>' : '') + (e.i ? '<i/>' : '') + (e.u ? '<u/>' : '') + '<sz val="' + (e.sz || 10) + '"/>'
+        + (e.co ? cor(e.co) : '') + '<name val="' + xesc(e.fn || 'Arial') + '"/></font>');
+      const fill = e.fill ? indice(fills, '<fill><patternFill patternType="' + e.fill.t + '">' + (e.fill.fg ? '<fgColor rgb="FF' + e.fill.fg + '"/>' : '')
+        + (e.fill.bg ? '<bgColor rgb="FF' + e.fill.bg + '"/>' : '') + '</patternFill></fill>') : 0;
+      const lado = (tag, l) => { const b = (e.bd || {})[l]; return b ? '<' + tag + ' style="' + b[0] + '">' + cor(b[1]) + '</' + tag + '>' : '<' + tag + '/>'; };
+      const borda = e.bd ? indice(bordas, '<border>' + lado('left', 'l') + lado('right', 'r') + lado('top', 't') + lado('bottom', 'b') + '<diagonal/></border>') : 0;
+      const nf = e.nf || 'General', nfId = nf in NF_EMBUTIDO ? NF_EMBUTIDO[nf] : 164 + indice(formatos, nf);
+      const h = centraliza && e.h === 'centerContinuous' ? 'center' : e.h;
+      const al = (h ? ' horizontal="' + h + '"' : '') + (e.v ? ' vertical="' + e.v + '"' : '') + (e.ind ? ' indent="' + e.ind + '"' : '') + (e.wrap ? ' wrapText="1"' : '');
+      xfs.push('<xf numFmtId="' + nfId + '" fontId="' + fonte + '" fillId="' + fill + '" borderId="' + borda + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"'
+        + (al ? ' applyAlignment="1"><alignment' + al + '/></xf>' : '/>'));
+      return (idx[k] = xfs.length - 1);
+    }
+    xf({});                                               // estilo 0: célula sem formatação
+    const letra = i => colLet(i + 1);
+    let linhasXml = '', n = 0;
+    molde.linhas.forEach(l => {
+      if (l.r < 4) return;                               // linhas 1–3: seletores da planilha (também fora da tela)
+      n++;
+      const ehCab = l.r <= 9, detalhe = !ehCab && l.o;
+      let row = '<row r="' + n + '" ht="' + (l.h || 15) + '" customHeight="1"' + (detalhe ? ' outlineLevel="1"' : '') + '>';
+      colunas.forEach((c, ci) => {
+        const cel = l.cel[c.k] || {};
+        const s = visao === 'evol' && !ehCab && c.k === 'E' ? (l.cel.E || {}).s : cel.s;
+        const ref = letra(ci) + n, st = xf(est[s || 0], visao === 'evol');
+        let v = null;
+        if (ehCab) {                                     // mesmos textos do cabeçalho da tela
+          if (visao === 'evol') {
+            if (c.k === 'I') v = l.r === 4 ? cab['4I'] : l.r === 6 ? cab['6I'] : l.r === 8 ? cab['8I'] : (cel.v != null ? cel.v : null);
+            else if (c.mes) v = l.r === 7 ? 'REAL ' + sel.ano : l.r === 8 ? MES3[c.mes - 1] : l.r === 9 ? sel.ano : null;
+            else if (c.total) v = l.r === 7 ? 'REAL ' + sel.ano : l.r === 8 ? 'TOTAL' : l.r === 9 ? sel.ano : null;
+          } else v = cab[l.r + c.k] != null ? cab[l.r + c.k] : (cel.v != null ? cel.v : null);
+        } else if (c.k === 'I') v = cel.v != null ? cel.v : null;
+        else if (visao === 'mes' ? leitura[c.k] && cel.f : leitura[ci] && (l.cel.E || {}).f) v = (visao === 'mes' ? leitura[c.k] : leitura[ci])(l.r);
+        if (typeof v === 'number' && isFinite(v)) row += '<c r="' + ref + '" s="' + st + '"><v>' + Math.round(v * 1e6) / 1e6 + '</v></c>';
+        else if (typeof v === 'string' && v !== '') row += '<c r="' + ref + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' + xesc(v) + '</t></is></c>';
+        else row += '<c r="' + ref + '" s="' + st + '"/>';
+      });
+      linhasXml += row + '</row>';
+    });
+    const ncab = 6, xs = visao === 'evol' ? 2 : 0;       // congela o cabeçalho (e, no evolutivo, a coluna das contas)
+    const pane = '<pane' + (xs ? ' xSplit="' + xs + '"' : '') + ' ySplit="' + ncab + '" topLeftCell="' + letra(xs) + (ncab + 1) + '" activePane="' + (xs ? 'bottomRight' : 'bottomLeft') + '" state="frozen"/>';
+    const folha = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + '<sheetPr><outlinePr summaryBelow="0"/><pageSetUpPr fitToPage="1"/></sheetPr>'
+      + '<sheetViews><sheetView showGridLines="0"' + (molde.zoom ? ' zoomScale="' + molde.zoom + '"' : '') + ' workbookViewId="0">' + pane + '</sheetView></sheetViews>'
+      + '<sheetFormatPr defaultRowHeight="15" outlineLevelRow="1"/>'
+      + '<cols>' + colunas.map((c, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.largura + '" customWidth="1"/>').join('') + '</cols>'
+      + '<sheetData>' + linhasXml + '</sheetData>'
+      + '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
+      + '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    const estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + (formatos.length ? '<numFmts count="' + formatos.length + '">' + formatos.map((f, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + xesc(f) + '"/>').join('') + '</numFmts>' : '')
+      + '<fonts count="' + fontes.length + '">' + fontes.join('') + '</fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills>'
+      + '<borders count="' + bordas.length + '">' + bordas.join('') + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    const nomeAba = (visao === 'evol' ? 'DRE evolutivo ' + sel.ano : 'DRE ' + MES3[sel.mes - 1] + '-' + sel.ano).slice(0, 31);
+    const T = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    return {
+      nomeAba,
+      arquivos: [
+        ['[Content_Types].xml', T + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+          + '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+          + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+          + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+        ['_rels/.rels', T + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+        ['xl/workbook.xml', T + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xesc(nomeAba) + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+        ['xl/_rels/workbook.xml.rels', T + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+          + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+        ['xl/styles.xml', estilos],
+        ['xl/worksheets/sheet1.xml', folha],
+      ],
+    };
+  }
+  function baixarXlsx(molde, dados, sel, visao) {
+    const p = planilhaXlsx(molde, dados, sel, visao);
+    const nome = 'DRE_' + String(sel.unidade).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')
+      + '_' + sel.ano + (visao === 'evol' ? '_evolutivo' : '_' + MES3[sel.mes - 1]) + '.xlsx';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(zip(p.arquivos)); a.download = nome;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
   /* ---------------- interface ---------------- */
   function montar(host, cfg) {
     injetarCss();
@@ -417,6 +549,7 @@ body.dd-imprimindo *{visibility:hidden}body.dd-imprimindo .dd-imp,body.dd-imprim
         + '<button type="button" data-v="evol" class="' + (estado.visao === 'evol' ? 'on' : '') + '">Evolutivo</button></div>')
         + '<span class="dd-esp"></span><button type="button" class="dd-btn" data-a="todos">Expandir tudo</button>'
         + '<button type="button" class="dd-btn" data-a="tela">' + (tela ? 'Sair da tela cheia' : '⤢ Tela cheia') + '</button>'
+        + '<button type="button" class="dd-btn" data-a="excel" title="Baixar esta visão em Excel, com todas as aberturas">Baixar Excel</button>'
         + '<button type="button" class="dd-btn" data-a="imprimir">Imprimir</button>';
     }
     function ajustar(info) {
@@ -448,6 +581,7 @@ body.dd-imprimindo *{visibility:hidden}body.dd-imprimindo .dd-imp,body.dd-imprim
         estado.abertos = estado.abertos.size ? new Set() : pais; desenhar();
       } else if (a.dataset.a === 'tela') alternarTela();
       else if (a.dataset.a === 'imprimir') imprimir();
+      else if (a.dataset.a === 'excel') baixarXlsx(molde, dados, estado, estado.visao);
     });
     folha.addEventListener('click', ev => {
       const g = ev.target.closest('.dd-tg'); if (!g) return; const n = +g.dataset.g;
@@ -480,6 +614,6 @@ body.dd-imprimindo *{visibility:hidden}body.dd-imprimindo .dd-imp,body.dd-imprim
     return inst;
   }
 
-  window.DREDIN_UI = { montar, formatar, avaliador, grade, htmlTabela, compilar, fonteDaColuna, chaveConta };
+  window.DREDIN_UI = { montar, formatar, avaliador, grade, htmlTabela, planilhaXlsx, compilar, fonteDaColuna, chaveConta };
   if (typeof module !== 'undefined') module.exports = window.DREDIN_UI;
 })();
