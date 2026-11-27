@@ -132,6 +132,71 @@ def test_pilotar_rascunho_so_vale_depois_de_gerar(app, admin):
     assert len(_roteiro(admin.get('/apresentacao/2026-07').get_data(as_text=True))['atos']) == 5
 
 
+def _gravar_roteiro(app, comp, titulo, extra=None):
+    """Um roteiro já gerado em outra competência: o padrão com o primeiro ato renomeado."""
+    from app.apresentacao import atos as A
+    from app.db import get_db
+    with app.app_context():
+        atos = A.padrao()
+        atos[0]['t'] = titulo
+        if extra:
+            atos[0]['itens'].append(extra)
+        txt = json.dumps(atos, ensure_ascii=False)
+        db = get_db()
+        db.execute('INSERT INTO apresentacao_roteiro (competencia, rascunho, gerado, atualizado_em, gerado_em, gerado_por) '
+                   "VALUES (?, ?, ?, '2026-06-30T10:00:00', '2026-06-30T10:00:00', 'controladoria')", (comp, txt, txt))
+        db.commit()
+        return txt
+
+
+def _rascunho(c):
+    return json.loads(c.get('/apresentacao/2026-07/pilotar').get_data(as_text=True).split('id="pl-dados">')[1].split('</script>')[0])['atos']
+
+
+def test_competencia_nova_herda_o_roteiro_da_anterior(app, admin):
+    _gravar_roteiro(app, '2026-05', 'Roteiro de maio')
+    junho = _gravar_roteiro(app, '2026-06', 'Roteiro de junho')
+    _gravar_roteiro(app, '2026-08', 'Roteiro de agosto')               # posterior: não serve de herança
+    rot = _roteiro(admin.get('/apresentacao/2026-07').get_data(as_text=True))
+    assert rot['atos'][0]['t'] == 'Roteiro de junho'                   # a anterior mais recente, sem precisar gerar
+    pg = admin.get('/apresentacao/2026-07/pilotar').get_data(as_text=True)
+    assert 'o roteiro de 2026-06' in pg and 'Trazer roteiro de' in pg
+    assert _rascunho(admin)[0]['t'] == 'Roteiro de junho'              # e é dele que o rascunho parte
+    # mexer no mês novo não muda a origem
+    atos = _rascunho(admin)
+    atos[0]['t'] = 'Julho'
+    _pilotar(admin, acao='salvar', atos=atos)
+    _pilotar(admin, acao='gerar')
+    assert _roteiro(admin.get('/apresentacao/2026-07').get_data(as_text=True))['atos'][0]['t'] == 'Julho'
+    from app.db import get_db
+    with app.app_context():
+        assert get_db().execute("SELECT gerado FROM apresentacao_roteiro WHERE competencia='2026-06'").fetchone()[0] == junho
+
+
+def test_trazer_roteiro_de_outra_competencia_vira_rascunho(app, admin):
+    _gravar_roteiro(app, '2026-04', 'Roteiro de abril')
+    _gravar_roteiro(app, '2026-06', 'Roteiro de junho')
+    r = _pilotar(admin, acao='trazer', origem='2026-04')
+    assert r.status_code == 200 and r.get_json()['estado']['pendente'] and r.get_json()['fora'] == 0
+    assert r.get_json()['atos'][0]['t'] == 'Roteiro de abril'
+    rot = _roteiro(admin.get('/apresentacao/2026-07').get_data(as_text=True))
+    assert rot['atos'][0]['t'] == 'Roteiro de junho'                   # a reunião só muda quando gerar
+    _pilotar(admin, acao='gerar')
+    assert _roteiro(admin.get('/apresentacao/2026-07').get_data(as_text=True))['atos'][0]['t'] == 'Roteiro de abril'
+    # competência sem roteiro gerado (ou a própria) não serve de origem
+    assert _pilotar(admin, acao='trazer', origem='2025-01').status_code == 400
+    assert _pilotar(admin, acao='trazer', origem='2026-07').status_code == 400
+
+
+def test_bloco_que_nao_existe_mais_fica_de_fora_sem_quebrar_o_roteiro(app, admin):
+    _gravar_roteiro(app, '2026-06', 'Roteiro de junho', extra={'sec': 'dre', 'blk': 'bloco-que-saiu'})
+    rot = _roteiro(admin.get('/apresentacao/2026-07').get_data(as_text=True))
+    assert rot['atos'][0]['t'] == 'Roteiro de junho'                   # a herança aproveita o resto
+    r = _pilotar(admin, acao='trazer', origem='2026-06')
+    assert r.status_code == 200 and r.get_json()['fora'] == 1
+    assert all(it.get('blk') != 'bloco-que-saiu' for a in r.get_json()['atos'] for it in a['itens'])
+
+
 def test_pilotar_recusa_roteiro_invalido(app, admin):
     r = _pilotar(admin, acao='salvar', atos=[{'t': 'A', 'itens': [{'sec': 'dre', 'blk': 'nao-existe'}]}])
     assert r.status_code == 400 and 'bloco' in r.get_json()['erro']

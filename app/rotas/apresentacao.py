@@ -312,7 +312,7 @@ def pilotar(codigo):
              'url_salvar': url_for('apresentacao.pilotar_salvar', codigo=comp),
              'url_cmt': url_for('comentarios.api_detalhe', codigo=comp, bloco='X')[:-2],
              'url_biblioteca': url_for('biblioteca.secao', secao='X')[:-2]}
-    return render_template('apresentacao/pilotar.html', comp=comp, estado=A.estado(comp),
+    return render_template('apresentacao/pilotar.html', comp=comp, estado=A.estado(comp), modelos=A.modelos(comp),
                            anexos=A.sobras_dos_anexos(A.rascunho(comp)),
                            competencias=list(reversed(comp_mod.disponiveis(current_app.config))),
                            dados=json.dumps(dados, ensure_ascii=False).replace('</', '<\\/'))
@@ -339,13 +339,15 @@ def pilotar_salvar(codigo):
             A.descartar_rascunho(comp, login)
         elif acao == 'padrao':
             A.salvar_rascunho(comp, A.padrao(), login)
+        elif acao == 'trazer':
+            fora = A.trazer(comp, str(f.get('origem') or ''), login)
         else:
             return jsonify({'erro': 'ação inválida.'}), 400
     except ValueError as e:
         return jsonify({'erro': str(e)}), 400
-    auditoria.registrar('apresentacao.' + acao, comp)
+    auditoria.registrar('apresentacao.' + acao, comp + (' <- ' + str(f.get('origem')) if acao == 'trazer' else ''))
     return jsonify({'ok': True, 'atos': A.rascunho(comp), 'estado': A.estado(comp),
-                    'anexos': A.sobras_dos_anexos(A.rascunho(comp))})
+                    'anexos': A.sobras_dos_anexos(A.rascunho(comp)), 'fora': fora if acao == 'trazer' else 0})
 
 
 # ------------------------------------------------------------------ encaminhamentos durante a reunião

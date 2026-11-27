@@ -294,8 +294,9 @@
     return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : (t || '');
   }
 
-  async function enviar(acao) {
+  async function enviar(acao, origem) {
     const TXT = {
+      trazer: { titulo: 'Trazer o roteiro de ' + origem + '?', ok: 'Trazer', tom: 'perigo', texto: 'O rascunho deste mês passa a ser o roteiro gerado em ' + origem + ' (o roteiro de ' + origem + ' não muda). A reunião só muda quando você gerar.' },
       gerar: { titulo: 'Gerar a apresentação?', ok: 'Gerar', texto: 'A reunião de ' + D.comp + ' passa a seguir este roteiro para todos que a abrirem.' },
       descartar: { titulo: 'Descartar o rascunho?', ok: 'Descartar', tom: 'perigo', texto: 'As mudanças não geradas se perdem; o rascunho volta a ser a apresentação em vigor.' },
       padrao: { titulo: 'Voltar ao roteiro padrão?', ok: 'Voltar ao padrão', tom: 'perigo', texto: 'O rascunho passa a ser o roteiro original dos seis atos. A reunião só muda quando você gerar.' },
@@ -303,6 +304,7 @@
     if (TXT[acao] && !(await app55Confirmar(TXT[acao]))) return;
     const corpo = { acao: acao };
     if (acao === 'salvar' || acao === 'gerar') corpo.atos = atos;
+    if (acao === 'trazer') corpo.origem = origem;
     document.querySelectorAll('.pl-acoes button').forEach(b => { b.disabled = true; });
     try {
       const r = await fetch(D.url_salvar, { method: 'POST', credentials: 'same-origin',
@@ -311,13 +313,22 @@
       if (!r.ok) throw new Error(j.erro || ('Não consegui salvar (erro ' + r.status + ').'));
       atos = j.atos; marcarSujo(false); desenhar(); desenharAnexos(j.anexos);
       $('#pl-pend').hidden = !j.estado.pendente;
-      $('#pl-vigor').textContent = j.estado.gerado_em ? 'Em vigor: gerada em ' + dataBR(j.estado.gerado_em) + ' por ' + j.estado.gerado_por : 'Em vigor: o roteiro padrão';
+      $('#pl-vigor').textContent = j.estado.gerado_em ? 'Em vigor: gerada em ' + dataBR(j.estado.gerado_em) + ' por ' + j.estado.gerado_por
+        : j.estado.herdado_de ? 'Em vigor: o roteiro de ' + j.estado.herdado_de + ' (ainda não gerado neste mês)' : 'Em vigor: o roteiro padrão';
+      const fora = j.fora ? ' ' + (j.fora === 1 ? '1 item ficou de fora porque não existe mais no app.' : j.fora + ' itens ficaram de fora porque não existem mais no app.') : '';
       avisar({ salvar: 'Rascunho salvo. A reunião só muda quando você gerar.', gerar: 'Apresentação gerada: a reunião já segue este roteiro.',
-        descartar: 'Rascunho descartado.', padrao: 'O rascunho voltou ao roteiro padrão. Gere para valer na reunião.' }[acao]);
+        descartar: 'Rascunho descartado.', padrao: 'O rascunho voltou ao roteiro padrão. Gere para valer na reunião.',
+        trazer: 'O rascunho agora é o roteiro de ' + origem + '. Gere para valer na reunião.' + fora }[acao]);
     } catch (e) { avisar(e.message, true); }
     document.querySelectorAll('.pl-acoes button').forEach(b => { b.disabled = false; });
   }
   document.querySelectorAll('.pl-acoes [data-acao]').forEach(b => b.addEventListener('click', () => enviar(b.dataset.acao)));
+  const trazer = $('#pl-trazer');
+  if (trazer) trazer.addEventListener('change', async () => {
+    const origem = trazer.value;
+    trazer.value = '';
+    if (origem) await enviar('trazer', origem);
+  });
 
   desenhar();
 })();

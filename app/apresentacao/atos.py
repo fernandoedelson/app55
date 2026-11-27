@@ -316,10 +316,69 @@ def _linha(codigo):
     return dict(r) if r else None
 
 
+def aproveitavel(atos):
+    """Um roteiro de outra competência pronto para reuso: o item cujo bloco ou seção não existe mais no catálogo
+    fica de fora (o resto continua igual). Devolve (roteiro, quantos itens ficaram de fora)."""
+    if not isinstance(atos, list):
+        raise ValueError('roteiro malformado.')
+    fora, limpo = 0, []
+    for a in atos:
+        if not isinstance(a, dict):
+            continue
+        itens = []
+        for it in a.get('itens') or []:
+            if not isinstance(it, dict):
+                continue
+            if 'sub' not in it and (it.get('sec') not in C.SECAO or (it.get('blk') and (it['blk'] not in C.BLOCO
+                                    or C.BLOCO[it['blk']]['secao'] != it['sec']))):
+                fora += 1
+                continue
+            itens.append(it)
+        limpo.append(dict(a, itens=itens))
+    return normalizar(limpo), fora
+
+
+def _gerado_anterior(codigo):
+    """A competência anterior mais recente que tem roteiro gerado (ou None)."""
+    r = get_db().execute('SELECT competencia, gerado FROM apresentacao_roteiro WHERE competencia < ? AND gerado IS NOT NULL '
+                         "AND gerado <> '' ORDER BY competencia DESC LIMIT 1", (codigo,)).fetchone()
+    return dict(r) if r else None
+
+
+def _herdado(codigo):
+    """Sem roteiro gerado na competência, ela parte do último gerado de uma competência anterior: (roteiro, origem)."""
+    r = _gerado_anterior(codigo)
+    if r:
+        try:
+            return aproveitavel(json.loads(r['gerado']))[0], r['competencia']
+        except ValueError:
+            pass
+    return padrao(), None
+
+
 def vigente(codigo):
-    """O roteiro que a reunião mostra: o último gerado para a competência, ou o padrão."""
+    """O roteiro que a reunião mostra: o último gerado para a competência; sem ele, o da competência anterior
+    mais recente que tenha roteiro gerado; sem nenhum, o padrão."""
     r = _linha(codigo)
-    return json.loads(r['gerado']) if r and r['gerado'] else padrao()
+    return json.loads(r['gerado']) if r and r['gerado'] else _herdado(codigo)[0]
+
+
+def modelos(codigo):
+    """Competências (fora esta) com roteiro gerado, da mais recente para a mais antiga: de onde dá para trazer um roteiro."""
+    return [dict(r) for r in get_db().execute(
+        "SELECT competencia, gerado_em, gerado_por FROM apresentacao_roteiro WHERE competencia <> ? AND gerado IS NOT NULL "
+        "AND gerado <> '' ORDER BY competencia DESC", (codigo,)).fetchall()]
+
+
+def trazer(codigo, origem, login):
+    """O roteiro gerado de outra competência vira o rascunho desta (cópia: a origem não muda). Devolve quantos
+    itens ficaram de fora por não existirem mais no catálogo."""
+    r = _linha(origem)
+    if origem == codigo or not r or not r['gerado']:
+        raise ValueError('a competência %s não tem roteiro gerado para trazer.' % origem)
+    atos, fora = aproveitavel(json.loads(r['gerado']))
+    salvar_rascunho(codigo, atos, login)
+    return fora
 
 
 def rascunho(codigo):
@@ -331,10 +390,10 @@ def estado(codigo):
     """Para a página de pilotar: quando foi gerado, por quem, e se o rascunho tem mudança não gerada."""
     r = _linha(codigo) or {}
     ras = json.loads(r['rascunho']) if r.get('rascunho') else None
-    ger = json.loads(r['gerado']) if r.get('gerado') else padrao()
+    ger, herdado_de = (json.loads(r['gerado']), None) if r.get('gerado') else _herdado(codigo)
     return {'gerado_em': r.get('gerado_em'), 'gerado_por': r.get('gerado_por'),
             'atualizado_em': r.get('atualizado_em'), 'atualizado_por': r.get('atualizado_por'),
-            'pendente': ras is not None and ras != ger, 'padrao': ger == padrao()}
+            'pendente': ras is not None and ras != ger, 'padrao': ger == padrao(), 'herdado_de': herdado_de}
 
 
 def salvar_rascunho(codigo, atos, login):
