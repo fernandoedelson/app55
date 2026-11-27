@@ -230,24 +230,37 @@ function fontes(it){
     if(it.semFiltro) lista=lista.filter(function(el){ return !el.classList.contains('filterbar'); });
     return lista;
   }
-  return Array.prototype.slice.call(sec.querySelectorAll('[data-blk-of="'+it.blk+'"]'))
-    .filter(function(el){ return !el.classList.contains('digest'); });
+  var out=[];
+  Array.prototype.slice.call(sec.querySelectorAll('[data-blk-of="'+it.blk+'"]')).forEach(function(el){
+    if(el.classList.contains('digest')) return;
+    /* [app] corpo de secao (#cf-body...) com um bloco so e marcado inteiro: vao os filhos, o corpo fica
+       na secao — senao o proximo redesenho escreveria dentro do ato, inclusive blocos de fora do roteiro */
+    if(el.id && /-body$/.test(el.id)){ filhos(el).forEach(function(c){ out.push(c); }); return; }
+    out.push(el);
+  });
+  return out;
 }
 
 /* ---------- 3) a mudanca de lugar ----------
    Idempotente de proposito: so age quando o pedaco reapareceu na secao de origem
    (foi redesenhado por um filtro). Achou na origem, limpa o slot e traz o novo. */
+/* [app] de que corpo de secao o elemento saiu (#mensal-body, #dre-body...; ou a propria secao, nas
+   que sao desenhadas de uma vez). E o que diz, num redesenho, quais copias do ato sao daquele redesenho. */
+function corpoDe(el){
+  var c=el.closest('[id$="-body"]')||el.closest('main > section');
+  return c?c.id:'';
+}
 function relocar(){
   if(typeof marcarBlocos==='function') marcarBlocos();
   /* os cortes de conteudo (atos_ajustes.js) vem antes: nao adianta mover para o
      ato um bloco que sai do roteiro, e a marcacao ja esta feita */
   if(typeof window.ATOS_AJUSTES_DOM==='function') window.ATOS_AJUSTES_DOM();
   ITENS.forEach(function(it){
-    var sl=it._slot; if(!sl || it._pronto) return;
+    var sl=it._slot; if(!sl || it._pronto || it._afPular) return;
     var src=fontes(it);
     if(!src.length) return;                       /* ja esta no ato — nada a fazer */
     while(sl.firstChild) sl.removeChild(sl.firstChild);
-    src.forEach(function(el){ sl.appendChild(el); });
+    src.forEach(function(el){ el.setAttribute('data-r55-corpo',corpoDe(el)); sl.appendChild(el); });
     /* Barra de filtro e secao inteira sao movidas UMA vez. Sem isso, uma secao com
        duas barras (o DRE tem a do periodo e a do comparativo mensal) veria a segunda
        como "a primeira" na passada seguinte e trocaria o controle no ato. Os blocos,
@@ -564,15 +577,234 @@ function ajustarFerramentas(){
     +'font:400 14px/1.55 var(--sans);color:var(--ink)}'
     +'.r55-cmt p{margin:0}.r55-cmt p+p{margin-top:6px}'
     +'.r55-cmt-a{display:inline-block;margin-right:8px;font-size:11px;font-weight:600;letter-spacing:.12em;'
-    +'text-transform:uppercase;color:#577c69}';
+    +'text-transform:uppercase;color:#577c69}'
+    /* filtro do ato: mesmos botoes das barras do relatorio */
+    +'.ato-slot.r55-pulado{display:none!important}'
+    +'.r55-afb{border:1px solid var(--base);background:var(--surface);color:var(--ink2);border-radius:20px;padding:7px 15px;'
+    +'font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;cursor:pointer;font-family:var(--sans)}'
+    +'.r55-afb:hover{border-color:var(--blue);color:var(--blue-deep)}'
+    +'.r55-afb.on{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}'
+    +'.ato-slot.fb-fixa .r55-afb{padding:5px 12px}'
+    +'.r55-af-nota{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--muted)}'
+    +'.r55-af-nota:empty{display:none}'
+    +'.r55-af-alerta{color:#8a5a16}'
+    +'.r55-af-reaplicar{margin-left:6px;border:1px solid #c9a227;background:#fff8e6;color:#8a5a16;border-radius:14px;'
+    +'padding:3px 10px;font-size:11px;cursor:pointer}'
+    +'.ato-slot[data-r55-selo]::before{content:attr(data-r55-selo);display:inline-block;margin:0 0 8px;padding:3px 10px;'
+    +'border:1px solid var(--base);border-radius:12px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}'
+    +'.r55-semdado{margin:6px 0 18px;padding:12px 14px;border:1px dashed var(--base);color:var(--muted);font-size:13px}'
+    +'@media print{.r55-af-slot{display:none!important}}';
   document.head.appendChild(st);
 })();
+
+/* ---------- 10) [app] o filtro do ato ----------
+   Um ato junta graficos de secoes diferentes; cada secao tinha o proprio filtro, e o filtro que ficava
+   em cima de um grafico de outra secao nao o comandava. Agora o ato ganha UM filtro no cabecalho, que
+   vale para todos os graficos e tabelas dele: mes de referencia; visao (so o mes | ano ate o mes |
+   12 meses); entidade; janela de vendas — cada um so quando alguma secao do ato o usa. As barras
+   proprias dessas secoes saem do ato e continuam completas nos anexos. O que nao tem como seguir um
+   mes (a carteira e a posicao de hoje; a serie anual) ganha um selo dizendo isso.
+
+   As variaveis de estado e as funcoes de desenho sao as do app.js (globais do documento). */
+var AF_VIS={mes:'Só o mês',ano:'Ano até o mês','12m':'12 meses'};
+var AF_ENT={CONSOLIDADO:'Consolidado',FABRICA:'Fábrica',DESIGN:'Loja'};
+function afProx(ms,m){ var r=null; ms.forEach(function(y){ if(y<=m) r=y; }); return r==null?ms[0]:r; }
+function afFaixa(e,min,max){                    /* [de, até] da visao, dentro dos dados da secao */
+  var m=Math.min(e.mes,max); if(min&&m<min) m=min;
+  var ini=e.visao==='mes'?m:(e.visao==='ano'?Math.floor(m/100)*100+1:ymShift(m,-11));
+  if(min&&ini<min) ini=min;
+  return [ini,m];
+}
+function afSet(id,v){ var el=$(id); if(el&&el.tagName==='SELECT') el.value=String(v); }
+function afVendas(){ return (typeof mesesDisponiveis==='function')?mesesDisponiveis():[]; }
+var AF_SEC={
+  mensal:{nome:'Vendas do mês',draw:'drawMensal',corpo:'mensal-body',meses:afVendas,
+    aplicar:function(e){ mensalYm=afProx(afVendas(),e.mes); afSet('mn-sel',mensalYm); drawMensal(); return mensalYm; },
+    estado:function(){ return String(mensalYm); }},
+  ytd:{nome:'YTD',draw:'drawYTD',corpo:'ytd',meses:afVendas,
+    aplicar:function(e){ ytdFim=afProx(afVendas(),e.mes); drawYTD(); return ytdFim; },
+    estado:function(){ return String(ytdFim); }},
+  performance:{nome:'Meta × realizado',draw:'drawPerformance',corpo:'performance',meses:afVendas,
+    aplicar:function(e){ perfFim=Math.min(e.mes,MAXYM_VENDAS); drawPerformance(); return perfFim; },
+    estado:function(){ return String(perfFim); }},
+  vendas:{nome:'Análise de vendas',draw:'drawAnaliseVendas',corpo:'av-body',janela:true,meses:afVendas,
+    aplicar:function(e){ avFim=Math.min(e.mes,MAXYM_VENDAS); avMeses=e.janela; afSet('av-janela',avMeses); drawAnaliseVendas(); return avFim; },
+    estado:function(){ return avFim+'|'+avMeses; }},
+  arquitetos:{nome:'Arquitetos',draw:'drawArquitetos',corpo:'aq-body',janela:true,meses:afVendas,
+    aplicar:function(e){ arqFim=Math.min(e.mes,MAXYM_VENDAS); arqMeses=e.janela; afSet('aq-janela',arqMeses); drawArquitetos(); return arqFim; },
+    estado:function(){ return arqFim+'|'+arqMeses; }},
+  periodo:{nome:'Vendas no período',draw:'drawPeriodo',corpo:'periodo-body',visao:true,meses:afVendas,
+    aplicar:function(e){ var f=afFaixa(e,MINYM_VENDAS,MAXYM_VENDAS); curMin=f[0]; curMax=f[1]; afSet('f-de',curMin); afSet('f-ate',curMax); drawPeriodo(); return curMax; },
+    estado:function(){ return curMin+'|'+curMax; }},
+  dre:{nome:'DRE',draw:'drawDre',corpo:'dre-body',visao:true,ent:true,
+    meses:function(){ return ymList(MINYM_DRE,MAXYM_DRE); },
+    aplicar:function(e){ var f=afFaixa(e,MINYM_DRE,MAXYM_DRE); dMin=f[0]; dMax=f[1]; dEnt=e.ent; afSet('d-de',dMin); afSet('d-ate',dMax); drawDre(); return dMax; },
+    estado:function(){ return dEnt+'|'+dMin+'|'+dMax; }},
+  custofixo:{nome:'Custo fixo',draw:'drawCustoFixo',corpo:'cf-body',visao:true,ent:true,
+    meses:function(){ var n=((window.CF&&CF.meses)||[]).length; return n?ymList(ymShift(MAXYM_DRE,-(n-1)),MAXYM_DRE):[]; },
+    aplicar:function(e){ cfJan=afFaixa(e,0,MAXYM_DRE); cfEnt=e.ent; drawCustoFixo(); return cfJan[1]; },
+    estado:function(){ return cfEnt+'|'+(cfJan||''); }},
+  custofixo_mensal:{nome:'Custo fixo mensal',draw:'drawCustoFixoMensal',corpo:'cfm-body',visao:true,ent:true,
+    meses:function(){ return (window.CFMENSAL&&CFMENSAL.yms)||[]; },
+    aplicar:function(e){ var ms=(window.CFMENSAL&&CFMENSAL.yms)||[]; if(!ms.length) return null;
+      var m=afProx(ms,e.mes); cfmEmp=e.ent==='DESIGN'?'LOJA':e.ent;
+      cfmYm=e.visao==='ano'?('Y'+Math.floor(m/100)):m; cfmPacSel=null;
+      afSet('cfm-emp',cfmEmp); afSet('cfm-mes',cfmYm); drawCustoFixoMensal(); return m; },
+    estado:function(){ return cfmEmp+'|'+cfmYm; }},
+  custosx:{nome:'CPV',draw:'drawCustosX',corpo:'custosx-body',visao:true,
+    meses:function(){ return MINYM_CUSTOS?ymList(MINYM_CUSTOS,MAXYM_CUSTOS):[]; },
+    aplicar:function(e){ if(!MINYM_CUSTOS) return null; var f=afFaixa(e,MINYM_CUSTOS,MAXYM_CUSTOS); cxMin=f[0]; cxMax=f[1];
+      var a=ymShift(cxMax,-1); cxgMinA=cxgMaxA=(a>=MINYM_CUSTOS?a:cxMax);
+      afSet('cx-de',cxMin); afSet('cx-ate',cxMax); drawCustosX(); return cxMax; },
+    /* o comparativo A x B tambem entra: o "Comparar" do anexo muda o quadro que esta no ato */
+    estado:function(){ return cxMin+'|'+cxMax+'|'+cxgMinA+'|'+cxgMinB; }},
+  custos:{nome:'Custo de produção',draw:'drawCustos',corpo:'custos-body',visao:true,
+    meses:function(){ return MINYM_CUSTOS?ymList(MINYM_CUSTOS,MAXYM_CUSTOS):[]; },
+    aplicar:function(e){ if(!MINYM_CUSTOS) return null; var f=afFaixa(e,MINYM_CUSTOS,MAXYM_CUSTOS); cuMin=f[0]; cuMax=f[1];
+      afSet('cu-de',cuMin); afSet('cu-ate',cuMax); drawCustos(); return cuMax; },
+    estado:function(){ return cuMin+'|'+cuMax; }}
+};
+/* secoes sem dimensao de tempo: o selo explica por que nao mudam */
+var AF_SELO={carteira:'Posição atual da carteira — não muda com o filtro do ato',
+  carteira_dinamica:'Posição atual da carteira — não muda com o filtro do ato',
+  evolutiva:'Série anual completa — não muda com o filtro do ato',
+  resumo:'Visão geral do ano — não muda com o filtro do ato',
+  divida:'Histórico da dívida — não muda com o filtro do ato',
+  estudos:'Estudo — não muda com o filtro do ato'};
+function afExiste(sec){ var A=AF_SEC[sec]; return !!(A && typeof window[A.draw]==='function' && $(sec)); }
+
+var AF=[];                                       /* um registro por ato com filtro */
+function afPreparar(){
+  ATOS.forEach(function(A){
+    var secs=[];
+    A.itens.forEach(function(it){ if(!it.sub && (it.blk||it.abre||it.tudo) && secs.indexOf(it.sec)<0) secs.push(it.sec); });
+    /* filtro de uma secao que nao tem grafico nem tabela neste ato nao comanda nada aqui: nao entra */
+    A.itens.forEach(function(it){ if((it.filtro||it.filtroSel) && secs.indexOf(it.sec)<0) it._afPular=true; });
+    var gov=secs.filter(afExiste);
+    if(!gov.length) return;
+    A.itens.forEach(function(it){ if((it.filtro||it.filtroSel) && gov.indexOf(it.sec)>=0) it._afPular=true; });
+    AF.push({A:A,gov:gov,secs:secs,esperado:{},e:null});
+  });
+}
+function afMontar(){
+  ITENS.forEach(function(it){ if(it._afPular && it._slot) it._slot.classList.add('r55-pulado'); });
+  AF.forEach(function(F){
+    var A=F.A, sec=$('ato'+A.n); if(!sec) return;
+    var meses=[]; F.gov.forEach(function(s){ (AF_SEC[s].meses()||[]).forEach(function(y){ if(meses.indexOf(y)<0) meses.push(y); }); });
+    meses.sort(function(a,b){ return b-a; });
+    var usa=function(k){ return F.gov.some(function(s){ return AF_SEC[s][k]; }); };
+    F.e={mes:meses[0],visao:'ano',ent:'CONSOLIDADO',janela:12};
+    var h='<div class="filterbar r55-af">'
+      +'<div class="fb-custom"><span class="fb-t">Mês de referência:</span> <select class="r55-af-mes">'
+      +meses.map(function(y){ return '<option value="'+y+'">'+esc(typeof mesLongo==='function'?mesLongo(y):String(y))+'</option>'; }).join('')+'</select></div>'
+      +(usa('visao')?'<div class="fb-ent"><span class="fb-t">Visão:</span>'+Object.keys(AF_VIS).map(function(k){
+          return '<button type="button" class="r55-afb" data-af="visao" data-v="'+k+'">'+AF_VIS[k]+'</button>'; }).join('')+'</div>':'')
+      +(usa('ent')?'<div class="fb-ent"><span class="fb-t">Entidade:</span>'+Object.keys(AF_ENT).map(function(k){
+          return '<button type="button" class="r55-afb" data-af="ent" data-v="'+k+'">'+AF_ENT[k]+'</button>'; }).join('')+'</div>':'')
+      +(usa('janela')?'<div class="fb-custom"><span class="fb-t">Janela de vendas e arquitetos:</span> <select class="r55-af-jan">'
+          +[6,12,24].map(function(n){ return '<option value="'+n+'">'+n+' meses até o mês</option>'; }).join('')+'</select></div>':'')
+      +'<div class="r55-af-nota"></div></div>';
+    var sl=document.createElement('div'); sl.className='ato-slot r55-af-slot'; sl.setAttribute('data-origem','ato:filtro');
+    sl.innerHTML=h;
+    var cab=sec.querySelector(':scope > .ato-head');
+    sec.insertBefore(sl,cab?cab.nextSibling:sec.firstChild);
+    F.bar=sl.querySelector('.r55-af');
+    F.bar.querySelector('.r55-af-mes').addEventListener('change',function(ev){ F.e.mes=+ev.target.value; afAplicar(F); });
+    var jan=F.bar.querySelector('.r55-af-jan'); if(jan){ jan.value='12'; jan.addEventListener('change',function(ev){ F.e.janela=+ev.target.value; afAplicar(F); }); }
+    F.bar.addEventListener('click',function(ev){
+      var b=ev.target.closest('.r55-afb'); if(b){ F.e[b.dataset.af]=b.dataset.v; afAplicar(F); return; }
+      if(ev.target.closest('.r55-af-reaplicar')) afAplicar(F);
+    });
+    /* selo nos blocos das secoes que nao seguem mes */
+    A.itens.forEach(function(it){
+      if(it.sub || !it._slot || it._afPular || !AF_SELO[it.sec] || it.abre) return;
+      it._slot.setAttribute('data-r55-selo',AF_SELO[it.sec]);
+    });
+    afAplicar(F);
+  });
+}
+var afAplicando=null;
+function afAplicar(F){
+  var e=F.e, fim={};
+  F.gov.forEach(function(s){
+    afAplicando='ato'+F.A.n;
+    try{ fim[s]=AF_SEC[s].aplicar(e); }catch(err){ if(window.console) console.warn('filtro do ato · '+s+':',err); }
+    afAplicando=null;
+    try{ F.esperado[s]=AF_SEC[s].estado(); }catch(err){}
+  });
+  F.fim=fim; afPintar(F);
+  /* os outros atos que dividem secao com este podem ter ficado desatualizados */
+  AF.forEach(function(G){ if(G!==F) afPintar(G); });
+}
+function afPintar(F){
+  if(!F.bar) return;
+  var e=F.e, sel=F.bar.querySelector('.r55-af-mes'); if(sel) sel.value=String(e.mes);
+  F.bar.querySelectorAll('.r55-afb').forEach(function(b){ b.classList.toggle('on',String(e[b.dataset.af])===b.dataset.v); });
+  var lim=[], fora=[];
+  F.gov.forEach(function(s){
+    var f=F.fim&&F.fim[s];
+    if(f && f<e.mes && typeof ymLab==='function') lim.push(AF_SEC[s].nome+' até '+ymLab(f).toLowerCase());
+    if(f && f>e.mes && typeof ymLab==='function') lim.push(AF_SEC[s].nome+' só a partir de '+ymLab(f).toLowerCase());
+    var atual=''; try{ atual=AF_SEC[s].estado(); }catch(err){}
+    if(F.esperado[s]!==undefined && atual!==F.esperado[s]) fora.push(AF_SEC[s].nome);
+  });
+  var n=F.bar.querySelector('.r55-af-nota'), h='';
+  if(lim.length) h+='<span>Dados disponíveis: '+esc(lim.join(' · '))+'.</span>';
+  if(fora.length) h+='<span class="r55-af-alerta">'+esc(fora.join(', '))+(fora.length>1?' foram alterados':' foi alterado')
+    +' fora deste filtro (no anexo ou em outro ato). <button type="button" class="r55-af-reaplicar">Reaplicar o filtro do ato</button></span>';
+  n.innerHTML=h;
+}
+function afNotas(){ AF.forEach(afPintar); }
+/* controles que atualizam um quadro no lugar, sem redesenhar a secao (o "Comparar" do CPV), tambem
+   podem deixar o ato fora do filtro: os avisos sao recalculados depois de qualquer clique ou troca */
+var afPend=false;
+function afAgendar(){ if(afPend||!AF.length) return; afPend=true; setTimeout(function(){ afPend=false; afNotas(); },60); }
+document.addEventListener('click',afAgendar,true);
+document.addEventListener('change',afAgendar,true);
+
+/* ---------- 11) [app] redesenho sem identificador repetido ----------
+   O filtro de uma secao reescreve o corpo dela; logo em seguida o app.js liga os controles novos
+   procurando por id (Comparar do CPV, barras do RFV, busca de produto...). Enquanto a copia antiga
+   do bloco ainda esta num ato, o id existe duas vezes e o documento devolve a antiga — o controle
+   novo fica sem acao. Aqui, antes do redesenho, as copias que vieram daquele corpo saem do ato;
+   depois, os blocos novos voltam na hora. Bloco que o redesenho nao recria (ex.: a mini-DRE de uma
+   entidade sem ponto de equilibrio) deixa um aviso em vez da copia antiga, que mostraria outro filtro. */
+function envolverRedesenhos(){
+  Object.keys(AF_SEC).forEach(function(sec){
+    var D=AF_SEC[sec], orig=window[D.draw];
+    if(typeof orig!=='function' || orig._r55) return;
+    var novo=function(){
+      var tirados=[];
+      ITENS.forEach(function(it){
+        var sl=it._slot; if(!sl || it.filtro || it.tudo) return;
+        /* o proprio corpo (#cf-body...) fica: quando ele tem um bloco so, o marcador o leva inteiro para o
+           ato, e o redesenho escreve nele ali mesmo — tira-lo deixaria a secao sem onde desenhar */
+        var nos=filhos(sl).filter(function(n){ return n.getAttribute && n.getAttribute('data-r55-corpo')===D.corpo
+          && n.id!==D.corpo && !(n.querySelector && n.querySelector('#'+D.corpo)); });
+        if(!nos.length) return;
+        nos.forEach(function(n){ sl.removeChild(n); }); tirados.push(sl);
+      });
+      try{ return orig.apply(this,arguments); }
+      finally{
+        relocar();
+        tirados.forEach(function(sl){ if(sl.children.length) return;
+          var d=document.createElement('div'); d.className='r55-semdado';
+          d.textContent='Este quadro não existe para a seleção atual.'; sl.appendChild(d); });
+        esconderVazias(); afNotas();
+      }
+    };
+    novo._r55=true;
+    window[D.draw]=novo;
+  });
+}
 
 /* ---------- partida ---------- */
 function iniciar(){
   if(!montarEsqueleto()) return;
+  afPreparar();                                  /* [app] antes de mover: as barras das secoes do filtro do ato ficam na origem */
   relocar(); esconderVazias(); preencherNotas();
   montarMenu(); spyAtos(); ligarParadas(); remendarEscopos(); ajustarFerramentas();
+  envolverRedesenhos(); afMontar();              /* [app] redesenho sem id repetido; o filtro de cada ato */
   if(window.INSRT) document.querySelectorAll('section.ato').forEach(function(s){
     try{ INSRT.mount(s); }catch(e){} });
 

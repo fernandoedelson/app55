@@ -566,20 +566,29 @@ function renderEvolutiva(){
     +'CAGR = crescimento composto anual desde '+AI+'.');
   return s;
 }
-/* ---- YTD Jan–Jun 2025 vs 2026 (fixed) ---- */
+/* Redesenha uma seção que é montada de uma vez só (YTD, Performance) quando o mês de referência muda,
+   preservando a faixa de capítulo que o init() pôs no topo dela. */
+function redesenharFixa(id,fn){ const s=document.getElementById(id); if(!s) return;
+  const chap=s.querySelector(':scope > .chap'); s.innerHTML=fn(); if(chap) s.prepend(chap); remount(id); }
+function drawYTD(){ redesenharFixa('ytd',renderYTD); }
+function drawPerformance(){ redesenharFixa('performance',renderPerformance); }
+/* ---- YTD Jan–mês · ano anterior vs ano do mês ----
+   ytdFim é o mês de referência: por padrão o último mês da base; o filtro do ato da reunião o
+   troca (redesenharFixa) para o YTD acompanhar o mês escolhido. */
+let ytdFim=MAXYM_VENDAS;
 function renderYTD(){
-  const mFim=MAXYM_VENDAS%100, mLab=MES[mFim-1];
-  const Y1=ANO_V, Y0=ANO_V-1, i1=Y1*100+1, i0=Y0*100+1;
-  const a=aggregate(i0,MAXYM_VENDAS-100),b=aggregate(i1,MAXYM_VENDAS);
+  const FIM=ytdFim, mFim=FIM%100, mLab=MES[mFim-1];
+  const Y1=Math.floor(FIM/100), Y0=Y1-1, i1=Y1*100+1, i0=Y0*100+1;
+  const a=aggregate(i0,FIM-100),b=aggregate(i1,FIM);
   let s=`<div class="sec-head"><div class="kick">Comparativo</div><h2>YTD Jan–${mLab} · ${Y0} vs ${Y1}</h2>
     <p class="lead">Período comparável janeiro a ${mLab.toLowerCase()}, venda contratada da base atualizada.</p></div>`;
   s+='<div class="kpis k3" data-blk="ytd-kpi">'+kpi(`Venda ${Y1} · Jan–`+mLab,mi(b.total),deltaHtml(b.total/a.total-1)+' vs '+Y0)
     +kpi(`Pedidos ${Y1}`,nf(b.peds),deltaHtml(b.peds/a.peds-1)+' vs '+Y0)
     +kpi(`Ticket médio ${Y1}`,mi(b.ticket),deltaHtml(b.ticket/a.ticket-1)+' vs '+Y0)+'</div>';
-  s+=fig(line([[String(Y0),ymList(i0,MAXYM_VENDAS-100).map(y=>a.monthly[y]||0),SER[2]],[String(Y1),ymList(i1,MAXYM_VENDAS).map(y=>b.monthly[y]||0),SER[0]]],
+  s+=fig(line([[String(Y0),ymList(i0,FIM-100).map(y=>a.monthly[y]||0),SER[2]],[String(Y1),ymList(i1,FIM).map(y=>b.monthly[y]||0),SER[0]]],
      MES.slice(0,mFim),{valfmt:v=>mi(v,1),w:900,h:300}),
-     ins('serieOscilacao',{labels:ymList(i1,MAXYM_VENDAS).map(ymLab),
-       vals:ymList(i1,MAXYM_VENDAS).map(y=>b.monthly[y]||0),id:'ytd'}),'ytd-linha');
+     ins('serieOscilacao',{labels:ymList(i1,FIM).map(ymLab),
+       vals:ymList(i1,FIM).map(y=>b.monthly[y]||0),id:'ytd'}),'ytd-linha');
   // metrics table
   s+=B('ytd-ind',table(['Indicador',String(Y0),String(Y1),'Variação'],[
     ['Venda contratada',money(a.total),money(b.total),deltaHtml(b.total/a.total-1)],
@@ -2566,10 +2575,12 @@ function initFilter(){
      metaSaz   — o que falta para fechar o orçamento (substitui a antiga distribuição linear);
      projCagr  — onde estaria mantendo o próprio CAGR de venda contratada.
    A leitura das três juntas é o item 1.6. */
+/* perfFim: até que mês o realizado conta (padrão: último mês da base); o filtro do ato o troca */
+let perfFim=MAXYM_VENDAS;
 function metasCalc(){
   if(!window.METAS||!METAS.yms||!METAS.yms.length) return null;
   const yms=METAS.yms, meta=METAS.meta, ano=Math.floor(yms[0]/100);
-  const fim=Math.min(MAXYM_VENDAS,yms[yms.length-1]);
+  const fim=Math.min(perfFim,MAXYM_VENDAS,yms[yms.length-1]);
   const real={}; DATA.rows.forEach(r=>{ if(r[0]>=yms[0]&&r[0]<=fim) real[r[0]]=(real[r[0]]||0)+r[1]; });
   const realizado=yms.map(y=>y<=fim?(real[y]||0):null);
   const iUlt=yms.reduce((a,y,i)=>y<=fim?i:a,-1);
@@ -2611,6 +2622,9 @@ function metasCalc(){
 }
 function renderPerformance(){
   const M=metasCalc();
+  if(!M&&window.METAS&&METAS.yms&&METAS.yms.length&&perfFim<METAS.yms[0])   /* mês de referência antes do ano da meta */
+    return `<div class="sec-head"><h2>Performance Comercial</h2></div>`
+      +B('perf-acum',call('A meta cobre '+ymLab(METAS.yms[0])+' a '+ymLab(METAS.yms[METAS.yms.length-1])+'. Escolha um mês de '+Math.floor(METAS.yms[0]/100)+' para ver o realizado contra ela.','note'));
   if(!M) return `<div class="sec-head"><h2>Performance Comercial</h2></div>`
     +call('Fonte "Metas Vendas '+ANO_V+'.xlsx" não encontrada em fontes/. Seção não gerada.','warn');
   const atg=M.metaAteAgora?M.realAteAgora/M.metaAteAgora:0;
@@ -2785,7 +2799,7 @@ function rfvClientes(ymMax,meses){
 }
 
 /* ---------- seção ---------- */
-let avMeses=12;
+let avMeses=12, avFim=MAXYM_VENDAS;   /* avFim: fim da janela (o filtro do ato da reunião o troca) */
 /* o RFV da última renderização fica acessível ao clique do segmento —
    sem isso o drill teria de recalcular a segmentação inteira a cada clique */
 let avRFV=null, avSegSel=null;
@@ -2805,7 +2819,7 @@ function drawAnaliseVendas(){
   avSegSel=null;
   box.innerHTML=renderAnaliseVendas();
   const lb=document.getElementById('av-label');
-  if(lb) lb.textContent=avMeses+' meses até '+ymLab(MAXYM_VENDAS);
+  if(lb) lb.textContent=avMeses+' meses até '+ymLab(avFim);
   wireRFV();
   remount('vendas');
 }
@@ -2814,7 +2828,9 @@ function drawAnaliseVendas(){
    primeira figura da seção inteira — a de "o que separa a líder" —, então o clique na barra do RFV
    nunca foi ligado. Procura pelo título em todo o documento porque a versão em atos move o bloco. */
 function figRFV(){
-  let el=document.querySelector('h3[data-blk="av-rfv"]');
+  /* primeiro dentro de #av-body: logo depois de um redesenho, a cópia antiga do bloco ainda pode estar num ato */
+  const box=document.getElementById('av-body');
+  let el=(box&&box.querySelector('h3[data-blk="av-rfv"]'))||document.querySelector('h3[data-blk="av-rfv"]');
   while(el&&(el=el.nextElementSibling)){ if(el.matches('h3[data-blk]')) return null; if(el.matches('.fig')) return el.querySelector('svg'); }
   return null;
 }
@@ -2864,7 +2880,7 @@ function marcaSeg(){
 }
 
 function renderAnaliseVendas(){
-  const fim=MAXYM_VENDAS, ini=ymAddMonths(fim,-(avMeses-1));
+  const fim=avFim, ini=ymAddMonths(fim,-(avMeses-1));
   const A=comercialAgg(ini,fim);
   if(!A.vend.length) return call('Sem venda comercial na janela selecionada.','warn');
   const lider=A.vend[0], demais=A.vend.slice(1);
@@ -3044,7 +3060,7 @@ function renderAnaliseVendas(){
    Uma linha de venda pode ter até quatro arquitetos. O valor é rateado entre
    eles (mesma convenção do resto do relatório), e a RT é a que cada um recebeu.
    ========================================================================= */
-let arqMeses=12;
+let arqMeses=12, arqFim=MAXYM_VENDAS;   /* arqFim: fim da janela (o filtro do ato da reunião o troca) */
 
 function arqAgg(ymMin,ymMax){
   const ARQ={}, VEND={}, MAT={};
@@ -3116,7 +3132,7 @@ function drawArquitetos(){
   aqSel=null;
   box.innerHTML=renderArquitetos();
   const lb=document.getElementById('aq-label');
-  if(lb) lb.textContent=arqMeses+' meses até '+ymLab(MAXYM_VENDAS);
+  if(lb) lb.textContent=arqMeses+' meses até '+ymLab(arqFim);
   wireArq(); wireRfvArq();
   remount('arquitetos');
 }
@@ -3264,6 +3280,12 @@ function wireRfvArq(){
   const box=document.getElementById('aq-body'); if(!box||!aqRFV) return;
   box.querySelectorAll('.aqrfv-row').forEach(tr=>{ tr.style.cursor='pointer';
     tr.addEventListener('click',()=>drawAqRfvSeg(tr.dataset.seg)); });
+  /* a barra do gráfico de segmentos abre o mesmo detalhe que a linha da tabela (como no RFV de clientes).
+     Procura dentro de #aq-body, que acabou de ser redesenhado: na reunião pode haver uma cópia antiga num ato */
+  let el=box.querySelector('h3[data-blk="aq-rfv"]'), fig=null;
+  while(el&&(el=el.nextElementSibling)){ if(el.matches('h3[data-blk]')) break; if(el.matches('.fig')){ fig=el.querySelector('svg'); break; } }
+  if(fig) fig.querySelectorAll('rect[data-lab]').forEach(r=>{ r.style.cursor='pointer';
+    r.addEventListener('click',()=>drawAqRfvSeg(r.dataset.lab)); });
 }
 function drawAqRfvSeg(seg){
   const det=document.getElementById('aqrfv-detalhe'); if(!det||!aqRFV) return;
@@ -3289,10 +3311,12 @@ function marcaAqSeg(){
   const box=document.getElementById('aq-body'); if(!box) return;
   box.querySelectorAll('.aqrfv-row').forEach(tr=>{
     tr.style.background=(tr.dataset.seg===aqSegSel)?'rgba(146,112,93,.12)':''; });
+  document.querySelectorAll('[data-blk-of="aq-rfv"] rect[data-lab]').forEach(r=>{
+    const on=r.dataset.lab===aqSegSel; r.style.stroke=on?INK:''; r.style.strokeWidth=on?'2':''; });
 }
 
 function renderArquitetos(){
-  const fim=MAXYM_VENDAS, ini=ymAddMonths(fim,-(arqMeses-1));
+  const fim=arqFim, ini=ymAddMonths(fim,-(arqMeses-1));
   const A=arqAgg(ini,fim); aqA=A;
   if(!A.arqs.length) return call('Sem venda com arquiteto na janela selecionada.','warn');
   let s='';
@@ -3557,14 +3581,19 @@ function drawCxgDriverDetail(grp){
   box.scrollIntoView({behavior:REDUCED?'auto':'smooth',block:'nearest'});
 }
 function initCxgFilterBar(){
-  const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v;};
+  /* procura no #custosx-body, que acabou de ser redesenhado: na reunião a barra antiga ainda pode estar
+     num ato, e por id o documento devolveria a antiga (o botão novo ficaria sem ação) */
+  const raiz=document.getElementById('custosx-body')||document;
+  const pega=id=>raiz.querySelector('#'+id)||document.getElementById(id);
+  const set=(id,v)=>{const el=pega(id); if(el) el.value=v;};
   set('cxg-a',cxgMinA); set('cxg-b',cxgMinB);
-  const btn=document.getElementById('cxg-apply'); if(btn) btn.addEventListener('click',applyCxgFilter);
-  const lbl=document.getElementById('cxg-compare-label');
+  const btn=pega('cxg-apply'); if(btn) btn.addEventListener('click',applyCxgFilter);
+  const lbl=pega('cxg-compare-label');
   if(lbl) lbl.textContent='Comparando '+cxgLabB+' (B) vs '+cxgLabA+' (A)';
 }
 function initProdSearchCx(){
-  const inp=document.getElementById('cx-prodsearch'); if(!inp||!cxgAggB) return;
+  const raiz=document.getElementById('custosx-body')||document;
+  const inp=raiz.querySelector('#cx-prodsearch')||document.getElementById('cx-prodsearch'); if(!inp||!cxgAggB) return;
   let tmr=null;
   inp.addEventListener('input',()=>{
     clearTimeout(tmr);
@@ -5032,19 +5061,35 @@ function comboMeta(labels,o={}){
     +lines.map(l=>`<span class="lg"${l.cls?` data-linha="${l.cls}"`:''}><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')+'</div>';}
 
 const CFCOLORS={Pessoal:SER[0],Facilities:SER[1],Consumo:SER[2],Marketing:SER[3],Terceiros:SER[4],Outros:SER[6]};
+/* cfJan: [de, até] em AAAAMM para recortar os 12 meses guardados (o filtro do ato da reunião o troca).
+   null = os 12 meses inteiros. Os meses do CF são os 12 que terminam no último mês da DRE. */
+let cfJan=null;
+function _cfIdx(){
+  const n=((window.CF&&CF.meses)||[]).length; if(!cfJan||!n) return null;
+  const yms=ymList(ymShift(MAXYM_DRE,-(n-1)),MAXYM_DRE);
+  if(yms.length!==n||ymLab(yms[n-1])!==CF.meses[n-1]) return null;
+  const idx=[]; yms.forEach((y,i)=>{ if(y>=cfJan[0]&&y<=cfJan[1]) idx.push(i); }); return idx;
+}
+const _cfCorta=(arr,idx)=>idx?idx.map(i=>arr[i]):arr;
 function renderCustoFixoBody(ent){
-  const catObj = ent==='FABRICA'?CF.cat_fabrica : ent==='DESIGN'?CF.cat_loja : CF.categoria;
+  const idx=_cfIdx();
+  if(idx&&!idx.length) return H3('Custo fixo por categoria — '+({CONSOLIDADO:'Consolidado',FABRICA:'Fábrica',DESIGN:'Loja'}[ent]),_cfJanela(),'cf-cat')
+    +call('A abertura do custo fixo por categoria cobre '+_cfJanela()+'. Nenhum desses meses está no período escolhido.','note');
+  const base = ent==='FABRICA'?CF.cat_fabrica : ent==='DESIGN'?CF.cat_loja : CF.categoria;
   const cats=['Pessoal','Facilities','Consumo','Marketing','Terceiros','Outros'];
+  const catObj={}; cats.forEach(c=>{ catObj[c]=_cfCorta(base[c]||[],idx); });
+  const MESES_CF=_cfCorta(CF.meses,idx);
   const series=cats.map(c=>({name:c,values:catObj[c],color:CFCOLORS[c]}));
   const tot=cats.reduce((a,c)=>a+catObj[c].reduce((x,y)=>x+y,0),0);
-  const nM=CF.meses.length||12;
-  let s=H3('Custo fixo por categoria — '+({CONSOLIDADO:'Consolidado',FABRICA:'Fábrica',DESIGN:'Loja'}[ent])+' (últimos 12 meses)',_cfJanela(),'cf-cat');
+  const nM=MESES_CF.length||12;
+  const jan=idx?(MESES_CF[0]+'–'+MESES_CF[nM-1]).toLowerCase():_cfJanela();
+  let s=H3('Custo fixo por categoria — '+({CONSOLIDADO:'Consolidado',FABRICA:'Fábrica',DESIGN:'Loja'}[ent])+(idx?(nM===1?' ('+MESES_CF[0]+')':' ('+nM+' meses)'):' (últimos 12 meses)'),jan,'cf-cat');
   /* Pessoal + Facilities sobre o custo fixo do mês: as duas maiores categorias juntas, para
      ver se a concentração se move ao longo do ano ou é estrutural. Entra como linha ligável
      na tela de zoom — no gráfico da página as barras já ocupam a leitura. */
-  const pesFac=CF.meses.map((_,i)=>{ const t=cats.reduce((a,c)=>a+(catObj[c][i]||0),0);
+  const pesFac=MESES_CF.map((_,i)=>{ const t=cats.reduce((a,c)=>a+(catObj[c][i]||0),0);
     return t?((catObj.Pessoal[i]||0)+(catObj.Facilities[i]||0))/t:0; });
-  s+='<div id="cf-cat-chart">'+fig(stackedCols(CF.meses,series,{valfmt:v=>mi(v,1),
+  s+='<div id="cf-cat-chart">'+fig(stackedCols(MESES_CF,series,{valfmt:v=>mi(v,1),
       linhaPct:{name:'Pessoal + Facilities',values:pesFac,color:'#c9a227',cls:'cf-pesfac'}}),
     ins('cfCategoriaContraFluxo',{cats:catObj,entidade:ent}))+'</div>';
   s+=table(['Categoria','Total '+nM+'m','% do custo fixo','Média/mês'],
@@ -5057,23 +5102,25 @@ function renderCustoFixoBody(ent){
     const sd=Math.sqrt(v.reduce((a,x)=>a+(x-m)*(x-m),0)/(v.length||1)); return [c,m>0?sd/m:0]; })
     .sort((a,b)=>b[1]-a[1])[0]||['—',0];
   s+=call('<b>Pessoal e Facilities</b> concentram '+pct((catObj.Pessoal.reduce((a,b)=>a+b,0)+catObj.Facilities.reduce((a,b)=>a+b,0))/tot,0)+' do custo fixo dos últimos '+nM+' meses. '+esc(vol[0])+' é o item mais volátil mês a mês (oscila '+pct(vol[1],0)+' em torno da média).');
-  const orig=CF.origem||[], nApr=orig.filter(o=>o!=='razão').length;
+  const orig=_cfCorta(CF.origem||[],idx), nApr=orig.filter(o=>o!=='razão').length;
   s+=cap('Total de cada mês e entidade igual à despesa operacional da DRE. Abertura por categoria: '
-    +(nApr?nApr+' '+(nApr===1?'mês':'meses')+' com a divisão da apresentação de resultados ajustada ao total da DRE ('+CF.meses.filter((_,i)=>orig[i]!=='razão').join(', ')+') e ':'')
+    +(nApr?nApr+' '+(nApr===1?'mês':'meses')+' com a divisão da apresentação de resultados ajustada ao total da DRE ('+MESES_CF.filter((_,i)=>orig[i]!=='razão').join(', ')+') e ':'')
     +(nM-nApr)+' '+((nM-nApr)===1?'mês':'meses')+' pelo razão contábil (aba _BD).');
   return s;
 }
 function renderCustoFixoEntidade(){
   // entity totals comparison (stacked/lines)
-  const ent={'Consolidado':CF.entidade.Consolidado,'Fábrica':CF.entidade['Fábrica'],'Loja':CF.entidade.Loja};
+  const idx=_cfIdx(); if(idx&&!idx.length) return '';
+  const MESES_CF=_cfCorta(CF.meses,idx);
+  const ent={'Consolidado':_cfCorta(CF.entidade.Consolidado,idx),'Fábrica':_cfCorta(CF.entidade['Fábrica'],idx),'Loja':_cfCorta(CF.entidade.Loja,idx)};
   let s=H3('Custo fixo total por entidade — Fábrica × Loja','','cf-ent');
-  s+=fig(line([['Fábrica',ent['Fábrica'],SER[0]],['Loja',ent.Loja,SER[1]]],CF.meses,{valfmt:v=>mi(v,1),w:980,h:270}),
+  s+=fig(line([['Fábrica',ent['Fábrica'],SER[0]],['Loja',ent.Loja,SER[1]]],MESES_CF,{valfmt:v=>mi(v,1),w:980,h:270}),
     ins('cfComposicao')
-    ||ins('auto',{itens:CF.meses.map((m,i)=>({name:m,v:ent['Fábrica'][i]||0,q:ent.Loja[i]||0})),
+    ||ins('auto',{itens:MESES_CF.map((m,i)=>({name:m,v:ent['Fábrica'][i]||0,q:ent.Loja[i]||0})),
         escopo:'mês',escopoPl:'meses',universo:'do custo fixo',id:'cf-ent',
         preferir:['relacao','divergencia']}));
   const tf=ent['Fábrica'].reduce((a,b)=>a+b,0),tl=ent.Loja.reduce((a,b)=>a+b,0);
-  const nE=CF.meses.length||12;
+  const nE=MESES_CF.length||12;
   s+=table(['Entidade','Custo fixo '+nE+'m','Média/mês','% do total'],[
     ['Fábrica',money(tf),money(tf/nE),pct(tf/(tf+tl),1)],
     ['Loja',money(tl),money(tl/nE),pct(tl/(tf+tl),1)],
@@ -5099,8 +5146,18 @@ function buildDreFilter(){
    <div class="fb-custom">De <select id="d-de">${opts}</select> até <select id="d-ate">${opts}</select><button id="d-apply">Aplicar</button></div>
    <div id="dre-label" class="fb-label"></div></div>`;
 }
+/* A DRE no padrão da empresa (mês e acumulado | evolutivo) segue o filtro da seção: a entidade vira a
+   unidade e o fim do período vira o ano e o mês. Os seletores próprios dela continuam valendo depois. */
+function dreDinSincronizar(){ if(!window.DREDIN) return;
+  const D=window.DREDIN, U={CONSOLIDADO:'CONSOLIDADO',FABRICA:'55 FABRICA',DESIGN:'55 DESIGN'}[dEnt];
+  const fim=Math.min(dMax,MAXYM_DRE), ano=Math.floor(fim/100), mes=fim%100;
+  const sel=window.__ddSel||(window.__ddSel={unidade:'CONSOLIDADO',ano:Math.floor(MAXYM_DRE/100),mes:MAXYM_DRE%100});
+  if(U&&(D.unidades||[]).includes(U)) sel.unidade=U;
+  if((D.anos||[]).map(Number).includes(ano)){ sel.ano=ano; sel.mes=mes; }
+  (window.__ddInst||[]).forEach(i=>{ if(document.body.contains(i.host)) i.desenhar(); });
+}
 function drawDre(){ document.getElementById('dre-body').innerHTML=renderDreBody(dEnt,dMin,dMax,'');
-  dreDinMontarTodos();
+  dreDinSincronizar(); dreDinMontarTodos();
   document.getElementById('dre-label').textContent='Período: '+periodLabel(dMin,dMax);
   document.querySelectorAll('.entb').forEach(e=>e.classList.toggle('on',e.dataset.e===dEnt));
   document.querySelectorAll('.dpreset').forEach(e=>e.classList.toggle('on',+e.dataset.a===dMin&&+e.dataset.b===dMax));

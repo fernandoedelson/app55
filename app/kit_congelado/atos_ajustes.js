@@ -299,7 +299,7 @@ function corrigeJogo(){
   if(B.kpis.getAttribute('data-jogo')==='1') return;   /* já corrigido nesta renderização */
   if(typeof comercialAgg!=='function'||typeof ymAddMonths!=='function'||typeof table!=='function') return;
 
-  var fim=MAXYM_VENDAS, A=comercialAgg(ymAddMonths(fim,-(avMeses-1)),fim);
+  var fim=(typeof avFim!=='undefined'?avFim:MAXYM_VENDAS), A=comercialAgg(ymAddMonths(fim,-(avMeses-1)),fim);
   if(!A.vend.length) return;
   var lider=A.vend[0], demais=A.vend.slice(1);
   var mat=demais.filter(function(x){ return x.peds>=MIN_PEDIDOS; });
@@ -640,7 +640,7 @@ function injetaCanal(){
   var ancora=body.querySelector('h3[data-blk="aq-perf"]');
   if(!body.querySelector('h3[data-blk="aq-rfv"]')) return;       /* seção ainda sem RFV */
 
-  var fim=MAXYM_VENDAS, ini=ymAddMonths(fim,-(arqMeses-1));
+  var fim=(typeof arqFim!=='undefined'?arqFim:MAXYM_VENDAS), ini=ymAddMonths(fim,-(arqMeses-1));
   var A=arqAgg(ini,fim); if(!A.vend.length) return;
   var lab='janela de '+arqMeses+' meses até '+ymLab(fim);
 
@@ -871,7 +871,7 @@ function drawEsforcoDetalhe(vn){
   if(esfSel===vn){ esfSel=null; det.innerHTML=''; marcaEsf(); return; }
   esfSel=vn; marcaEsf();
 
-  var fim=MAXYM_VENDAS, ini=ymAddMonths(fim,-(arqMeses-1));
+  var fim=(typeof arqFim!=='undefined'?arqFim:MAXYM_VENDAS), ini=ymAddMonths(fim,-(arqMeses-1));
   var P=paresCanal(ini,fim).pares.filter(function(x){ return x.vend===vn; });
   if(!P.length){ det.innerHTML=''; return; }
   P.sort(function(a,b){ return b.v-a.v; });

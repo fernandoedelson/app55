@@ -310,8 +310,14 @@ DESENHO_POS.arquitetos=function(sec,ctx){
   const todos=sel=>{ const a=sec.querySelectorAll(sel); return a.length?[...a]:[...document.querySelectorAll(sel)]; };
   const marcaVend=()=>todos('.aq-vend-row').forEach(tr=>{
     tr.style.background=(tr.dataset.v===vendSel)?'rgba(146,112,93,.12)':''; });
-  const marcaSeg=()=>todos('.aqrfv-row').forEach(tr=>{
+  /* o gráfico de segmentos do RFV: a primeira figura depois do título do bloco aq-rfv (na reunião o bloco
+     pode ter sido movido para um ato — aí a busca cai para o documento, onde só existe uma cópia) */
+  const figRfv=()=>{ let el=sec.querySelector('h3[data-blk="aq-rfv"]')||document.querySelector('h3[data-blk="aq-rfv"]');
+    while(el&&(el=el.nextElementSibling)){ if(el.matches('h3[data-blk]')) return null; if(el.matches('.fig')) return el.querySelector('svg'); }
+    return null; };
+  const marcaSeg=()=>{ todos('.aqrfv-row').forEach(tr=>{
     tr.style.background=(tr.dataset.seg===segSel)?'rgba(146,112,93,.12)':''; });
+    const f=figRfv(); if(f) f.querySelectorAll('rect[data-lab]').forEach(r=>{ const on=r.dataset.lab===segSel; r.style.stroke=on?INK:''; r.style.strokeWidth=on?'2':''; }); };
   async function carteira(vn){
     const det=document.getElementById('aq-detalhe'); if(!det) return;
     if(vendSel===vn){ vendSel=null; det.innerHTML=''; marcaVend(); return; }
@@ -375,6 +381,9 @@ DESENHO_POS.arquitetos=function(sec,ctx){
       tr.style.cursor='pointer'; tr.addEventListener('click',()=>carteiraCanal(n.textContent.trim())); });
     todos('.aq-vend-row').forEach(tr=>{ tr.style.cursor='pointer'; tr.addEventListener('click',()=>carteira(tr.dataset.v)); });
     todos('.aqrfv-row').forEach(tr=>{ tr.style.cursor='pointer'; tr.addEventListener('click',()=>segmento(tr.dataset.seg)); });
+    /* a barra do gráfico abre o mesmo detalhe que a linha da tabela, como no RFV de clientes */
+    const f=figRfv();
+    if(f) f.querySelectorAll('rect[data-lab]').forEach(r=>{ r.style.cursor='pointer'; r.addEventListener('click',()=>segmento(r.dataset.lab)); });
   }
   if(sel) sel.addEventListener('change',async e=>{
     janela=+e.target.value; vendSel=null; segSel=null;

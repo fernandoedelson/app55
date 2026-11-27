@@ -1,9 +1,9 @@
 {
  "arquivos": {
-  "app.js": "7783643bce4a5a7e9f75281fb1fddefde7accda8f922ffa804075e2d473a25ed",
+  "app.js": "bcb4753d166f7deab6eb81c4602e8fecefb4a4022ff8c2a68fd09cb4665dce34",
   "atos.css": "016233a4ca921f0943919d324257074f50f4d15757e65805d7762a9522373016",
   "atos.js": "5ff5ca6fd645afd4aedecb8d909275b245d199ad9ed2a69c95b911e568023f5e",
-  "atos_ajustes.js": "b44fc84a2739bc3efef1728a92818bb8b7a62454ba8495a1051d005dceb6d885",
+  "atos_ajustes.js": "1ae35a9953a4ce5b4c3ad3e8a6be05dfdd04e48c6fd6d623486349ba7c6adb10",
   "dredin.js": "183de001a2e5f28b104854b0400663766176e2cc21469dc26e6385712fc19e13",
   "gerar_html_atos.py": "1642d93484dbad101e7cb067cb7ec6f947b792469e6b09af48b43d44c42aaa0c",
   "gerar_relatorio.py": "d2798d753d7202c156875771c14529df58c61a65591eefc92c4de64a85586f4a",
@@ -31,5 +31,5 @@
   "insights.js": "1fcf2cee47e66084fff6d5b4c062415d78beadc2b1e3dae131b259146e183a73",
   "style2.css": "e90fdca031b35e0ea3f0545f10b7b527b11894d0fbecab59b9393eece300d24f"
  },
- "tag": "gabarito-v25"
+ "tag": "gabarito-v26"
 }

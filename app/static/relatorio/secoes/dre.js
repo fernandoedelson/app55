@@ -174,8 +174,19 @@ DESENHO_POS.dre=function(sec,ctx){
   const bloco=P=>P['dre-tabela']||P['dre-snap'];
   const inicial=bloco(ctx.payload);
   if(inicial&&!inicial.ausente){ guardar(inicial); pedidos.add(inicial.padrao.unidade+'|'+inicial.padrao.ano); }
+  /* a DRE no padrão da empresa segue o filtro da página: a entidade vira a unidade e o fim do período vira
+     o ano e o mês (os seletores próprios dela continuam valendo depois) */
+  const sincronizar=X=>{
+    if(!X||X.ausente) return;
+    const sel=(window.__ddSel=window.__ddSel||Object.assign({},X.padrao));
+    const U={CONSOLIDADO:'CONSOLIDADO',FABRICA:'55 FABRICA',DESIGN:'55 DESIGN'}[f.ent];
+    if(U&&(X.unidades||[]).indexOf(U)>=0) sel.unidade=U;
+    const fim=f.ate?Math.min(f.ate,(A&&A.maxym)||f.ate):null;
+    if(fim&&(X.anos||[]).map(Number).indexOf(Math.floor(fim/100))>=0){ sel.ano=Math.floor(fim/100); sel.mes=fim%100; }
+  };
   const montar=()=>{
     const X=bloco(atual); if(!X) return;
+    sincronizar(X);
     sec.querySelectorAll('.dd-host').forEach(h=>{
       if(h.dataset.montado) return; h.dataset.montado='1';
       if(X.ausente){ h.innerHTML='<p class="muted">A DRE no padrão da empresa ainda não existe para esta competência: processe as bases de novo.</p>'; return; }
@@ -192,7 +203,10 @@ DESENHO_POS.dre=function(sec,ctx){
     atual=P;
     document.getElementById('dre-body').innerHTML=_dreCorpo(P);
     const lb=document.getElementById('dre-label'); if(lb&&A) lb.textContent='Período: '+_drePeriodo(A,f.de,f.ate);
-    marca(); montar(); ctx.remarcar();
+    marca(); montar();
+    /* a DRE da empresa que já estava montada (o evolutivo fica fora do #dre-body) redesenha com a nova seleção */
+    (window.__ddInst||[]).forEach(i=>{ if(document.body.contains(i.host)) i.desenhar(); });
+    ctx.remarcar();
   }
   if(A){
     const de=document.getElementById('d-de'), ate=document.getElementById('d-ate');
