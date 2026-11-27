@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Destaques de Custo Fixo, Custo Fixo Mensal, Dívida e Estudos — chamadas de ins() de
 renderCustoFixoBody/renderCustoFixoEntidade, drawCustoFixoMensal, renderDivida e renderEstudosBody."""
-from ...calculo.secoes.custofixo import CATS, ENTS, PACOTES_CF, _agg_mes, _filtros_mensal
+from ...calculo.secoes.custofixo import CATS, ENTS, PACOTES_CF, _agg_mes, _filtros_mensal, _recorte
 from ...calculo.secoes.divida import _anos_aportes
 from ..genericas import auto, serie_oscilacao
 from ..regras_custofixo import (categoria_contrafluxo, composicao, concentracao_cf, divida_correcao,
@@ -16,14 +16,18 @@ def montar_cf(C, params=None):
         return
     ent = params.get('ent') if params.get('ent') in ENTS else 'CONSOLIDADO'
     cat = CF['cat_fabrica'] if ent == 'FABRICA' else CF['cat_loja'] if ent == 'DESIGN' else CF['categoria']
-    cats = {c: cat[c] for c in CATS}
+    idx = _recorte(C, CF, params)                   # o mesmo recorte de meses do quadro (filtro do ato)
+    if idx is not None and not idx:
+        return
+    corta = (lambda v: [v[i] for i in idx]) if idx is not None else (lambda v: v)
+    cats = {c: corta(cat[c]) for c in CATS}
     yield ('cf-cat', [], categoria_contrafluxo(C, {'cats': cats, 'entidade': ent}))
     yield ('cf-cat', [], concentracao_cf(C, {'cats': cats, 'entidade': ent}))
     ent_cf = CF.get('entidade') or {}
-    fab, loj = ent_cf.get('Fábrica') or [], ent_cf.get('Loja') or []
+    fab, loj = corta(ent_cf.get('Fábrica') or []), corta(ent_cf.get('Loja') or [])
     yield ('cf-ent', [], composicao(C) or auto({
         'itens': [{'name': m, 'v': (fab[i] if i < len(fab) else 0) or 0, 'q': (loj[i] if i < len(loj) else 0) or 0}
-                  for i, m in enumerate(CF.get('meses') or [])],
+                  for i, m in enumerate(corta(CF.get('meses') or []))],
         'escopo': 'mês', 'escopoPl': 'meses', 'universo': 'do custo fixo', 'id': 'cf-ent',
         'preferir': ['relacao', 'divergencia']}))
 

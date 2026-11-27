@@ -4,6 +4,7 @@ blocoRfvArquitetos (app.js)."""
 from ...calculo.datas import ym_shift
 from ...calculo.numeros import ordem_chaves_js, soma
 from ...calculo.secoes.analise_vendas import _janela
+from ...calculo.secoes.ytd import mes_ref
 from ...calculo.secoes.arquitetos import SEG_BONS, SEG_RUINS, _rfv, arq_agg
 from ..genericas import auto
 from ..regras_arquitetos import (canal, dependencia, exclusividade, matriz, parados, rfv_por_vendedor,
@@ -13,7 +14,7 @@ from ..regras_arquitetos import (canal, dependencia, exclusividade, matriz, para
 def montar(C, params=None):
     params = params or {}
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)   # o mesmo mês do quadro (filtro do ato)
     A = arq_agg(DATA, ym_shift(fim, -(janela - 1)), fim)
     if not A['arqs']:
         return

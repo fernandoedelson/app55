@@ -129,6 +129,7 @@
 <script src="{{ url_for('static', filename='relatorio/destaques.js') }}"></script>
 <script src="{{ url_for('static', filename='relatorio/destaques_texto.js') }}"></script>
 <script src="{{ url_for('static', filename='relatorio/leituras.js') }}"></script>
+{% if 'dre' in secoes %}<script src="{{ url_for('static', filename='relatorio/dredin.js') }}"></script>{% endif %}
 {% for sid in secoes %}<script src="{{ url_for('static', filename='relatorio/secoes/' + sid + '.js') }}"></script>{% endfor %}
 <script src="{{ url_for('static', filename='relatorio/atos.js') }}"></script>
 <script>
@@ -158,16 +159,31 @@ document.addEventListener('DOMContentLoaded',function(){
       remarcar:()=>setTimeout(desenhar,20),
       marcar:()=>setTimeout(()=>marcarEm(sec,{k:'__abre'}),20),
     };
-    sec.innerHTML=DESENHO[sid](P,ctx);
+    try{ sec.innerHTML=DESENHO[sid](P,ctx); }catch(e){ if(window.console) console.warn('seção '+sid+':',e); return; }
     if(window.DESENHO_POS&&DESENHO_POS[sid]) sec._pos=()=>DESENHO_POS[sid](sec,ctx);
+    /* o filtro do ato pede a seção de novo ao servidor com os parâmetros dele e a redesenha no palco */
+    (window.REUNIAO=window.REUNIAO||{secoes:{}}).secoes[sid]={sec,ctx,
+      redesenhar:async params=>{
+        const P2=await ctx.buscar(params); ctx.payload=P2;
+        const aviso=ATOS.antesDeRedesenhar(sid);
+        sec.innerHTML=DESENHO[sid](P2,ctx);
+        if(window.INSRT) INSRT.mount(sec);
+        marcarEm(sec,{k:'__abre'});
+        if(window.DESENHO_POS&&DESENHO_POS[sid]) DESENHO_POS[sid](sec,ctx);
+        ATOS.distribuir(); aviso();
+        return P2; }};
   });
+  (window.REUNIAO=window.REUNIAO||{secoes:{}}).faixas=TUDO._faixas||{};
   setupTableTools(); setupChartZoom(); setupLaser(); setupTableZoom();
   SECOES.forEach(sid=>{ const sec=document.getElementById(sid); if(!sec) return;
     if(window.INSRT) INSRT.mount(sec);
     marcarEm(sec,{k:'__abre'}); });
   /* os listeners entram ANTES da mudança de lugar: mover preserva o que já está ligado */
-  SECOES.forEach(sid=>{ const sec=document.getElementById(sid); if(sec&&sec._pos) sec._pos(); });
+  /* uma seção que falha não pode derrubar a reunião inteira: as outras seguem e os atos são montados */
+  SECOES.forEach(sid=>{ const sec=document.getElementById(sid); if(!sec||!sec._pos) return;
+    try{ sec._pos(); }catch(e){ if(window.console) console.warn('seção '+sid+':',e); } });
   ATOS.distribuir();
+  ATOS.filtrosDosAtos();
   const b=document.getElementById('btn-apresentar');
   if(b) b.addEventListener('click',()=>ATOS.apresentar(!document.body.classList.contains('modo-apresentar')));
 });

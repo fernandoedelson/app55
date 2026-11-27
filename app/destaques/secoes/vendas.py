@@ -3,6 +3,7 @@
 from ...calculo.datas import ym_shift
 from ...calculo.numeros import ordem_chaves_js, soma
 from ...calculo.secoes.analise_vendas import _janela, comercial_agg, rfv_clientes
+from ...calculo.secoes.ytd import mes_ref
 from ..regras_matriz import mix_cruzado
 from ..regras_rfv import (fatores_lider, lider, potencial_ticket, rfv_por_vendedor, rfv_risco,
                           rfv_segmentos, rfv_tabela)
@@ -11,7 +12,7 @@ from ..regras_rfv import (fatores_lider, lider, potencial_ticket, rfv_por_vended
 def montar(C, params=None):
     params = params or {}
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)   # o mesmo mês do quadro (filtro do ato)
     vend, total = comercial_agg(DATA, ym_shift(fim, -(janela - 1)), fim)
     if not vend:
         return

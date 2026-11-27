@@ -6,11 +6,23 @@ from ..datas import MES, ym_list
 from ..vendas import PSEUDO_VEND, agregar
 
 
+def mes_ref(C, params):
+    """fim: mês de referência do filtro do ato da reunião (AAAAMM), dentro da base comercial; padrão, o último mês."""
+    try:
+        f = int((params or {}).get('fim') or C.maxym_vendas)
+    except (TypeError, ValueError):
+        f = C.maxym_vendas
+    if not 1 <= f % 100 <= 12:
+        f = C.maxym_vendas
+    return max(C.minym_vendas, min(f, C.maxym_vendas))
+
+
 def calcular(C, params=None):
     DATA = C.blob('DATA')
-    fim = C.maxym_vendas
+    fim = mes_ref(C, params)
     m_fim = fim % 100
-    y1, y0 = C.ano_v, C.ano_v - 1
+    y1 = fim // 100
+    y0 = y1 - 1
     i1, i0 = y1 * 100 + 1, y0 * 100 + 1
     a = agregar(DATA, i0, fim - 100)
     b = agregar(DATA, i1, fim)
@@ -29,7 +41,7 @@ def calcular(C, params=None):
 
     resumo = lambda g: {'total': g['total'], 'peds': g['peds'], 'qnt': g['qnt'], 'ticket': g['ticket']}
     return {
-        'ytd.abertura': {'Y0': y0, 'Y1': y1, 'mLab': MES[m_fim - 1]},
+        'ytd.abertura': {'Y0': y0, 'Y1': y1, 'mLab': MES[m_fim - 1], 'fim': fim},
         'ytd-kpi': {'Y0': y0, 'Y1': y1, 'mLab': MES[m_fim - 1], 'a': resumo(a), 'b': resumo(b)},
         'ytd-linha': {'Y0': y0, 'Y1': y1, 'labels': MES[:m_fim],
                       'serieA': [a['monthly'].get(y, 0) for y in ym_list(i0, fim - 100)],

@@ -21,7 +21,8 @@ from ..seguranca import usuarios as U
 bp = Blueprint('biblioteca', __name__)
 
 PARAMS_PERMITIDOS = {'dd_un', 'dd_ano', 'ym', 'de', 'ate', 'ent', 'janela', 'cli', 'seg', 'grupo', 'cat', 'ped', 'status', 'emp', 'dim', 'pac', 'seg', 'vend', 'grp', 'cxa', 'cxb', 'cbde', 'cbate',
-                      'nzcod', 'nza', 'nzb', 'nzida', 'nzidb', 'pccod', 'pcid', 'pcde', 'pcate', 'extras'}
+                      'nzcod', 'nza', 'nzb', 'nzida', 'nzidb', 'pccod', 'pcid', 'pcde', 'pcate', 'extras',
+                      'fim'}   # fim: mês de referência do filtro do ato da reunião (YTD, performance, vendas, arquitetos)
 
 
 def _contexto(secao):

@@ -136,6 +136,9 @@ def _filtrada(comp):
             if bloco in p:
                 p[bloco].setdefault('_ins', {}).update(mapa)
         payloads[secao] = p
+    # faixas de meses de cada base, para o filtro do ato montar o mês de referência e a visão
+    payloads['_faixas'] = {'vendas': [dados.minym_vendas, dados.maxym_vendas], 'dre': [dados.minym_dre, dados.maxym_dre],
+                           'custos': [dados.minym_custos, dados.maxym_custos]}
     corpo = json.dumps(payloads, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     recursos = [r[0] for r in C.RECURSOS if U.pode(g.usuario, 'recurso:' + r[0])]
     # comentários que a Controladoria escolheu para a reunião, por bloco

@@ -5,6 +5,7 @@ import math
 
 from ..datas import ym_shift
 from ..numeros import ordem_chaves_js, soma
+from .ytd import mes_ref      # fim da janela: mês de referência do filtro do ato (padrão, o último mês)
 
 CLS_FORA = ['CANCELADO', 'BONIFICACAO', 'PERMUTA', 'SHOWROOM', 'SHOW ROOM']
 VEND_FORA = ['TROCA', 'BONIFICACAO', 'EXPORTACAO', 'REVENDA', 'NAO INFORMADO', 'NÃO INFORMADO']
@@ -131,7 +132,7 @@ def _janela(params):
 def calcular(C, params=None):
     params = params or {}
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)
     ini = ym_shift(fim, -(janela - 1))
     vend, total = comercial_agg(DATA, ini, fim)
     out = {'vendas.abertura': {'janela': janela, 'fim': fim}}
@@ -210,7 +211,7 @@ def clientes_do_segmento(C, params):
     """Detalhamento: clientes de um segmento do RFV (recurso 'detalhar')."""
     DATA = C.blob('DATA')
     janela = _janela(params)
-    RF = rfv_clientes(DATA, C.maxym_vendas, max(janela, 12))
+    RF = rfv_clientes(DATA, mes_ref(C, params), max(janela, 12))
     seg = params.get('seg')
     lista = sorted((x for x in (RF['cli'] if RF else []) if x['seg'] == seg), key=lambda x: -x['v'])
     tot = soma(x['v'] for x in lista)

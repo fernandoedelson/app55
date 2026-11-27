@@ -8,8 +8,12 @@ const CFCOLORS={Pessoal:SER[0],Facilities:SER[1],Consumo:SER[2],Marketing:SER[3]
 function _cfCorpo(P){
   let s='';
   const K=P['cf-cat'];
-  if(K){ const cats=Object.keys(K.cats), nM=K.nM;
-    s+=H3('Custo fixo por categoria — '+({CONSOLIDADO:'Consolidado',FABRICA:'Fábrica',DESIGN:'Loja'}[K.ent])+' (últimos 12 meses)',K.janela,'cf-cat');
+  const ENT={CONSOLIDADO:'Consolidado',FABRICA:'Fábrica',DESIGN:'Loja'};
+  if(K&&K.vazio){      /* recorte do filtro do ato sem nenhum dos 12 meses guardados */
+    s+=H3('Custo fixo por categoria — '+ENT[K.ent],K.janela,'cf-cat')
+      +call('A abertura do custo fixo por categoria cobre '+K.janela+'. Nenhum desses meses está no período escolhido.','note');
+  } else if(K){ const cats=Object.keys(K.cats), nM=K.nM;
+    s+=H3('Custo fixo por categoria — '+ENT[K.ent]+(K.recorte?(nM===1?' ('+K.meses[0]+')':' ('+nM+' meses)'):' (últimos 12 meses)'),K.janela,'cf-cat');
     const series=cats.map(c=>({name:c,values:K.cats[c],color:CFCOLORS[c]}));
     s+='<div id="cf-cat-chart">'+fig(stackedCols(K.meses,series,{valfmt:v=>mi(v,1),
         linhaPct:{name:'Pessoal + Facilities',values:K.pesfac,color:'#c9a227',cls:'cf-pesfac'}}),

@@ -6,6 +6,12 @@ DESENHO.performance=function(P){
   if(!base) return '';
   const M=base.M;
   let s='';
+  if(!M&&base.fora){      /* mês de referência (filtro do ato) antes do ano da meta */
+    if(P['performance.abertura']) s+=`<div class="sec-head"><h2>Performance Comercial</h2></div>`;
+    if(P['perf-acum']) s+='<div class="blk" data-blk="perf-acum">'+call('A meta cobre '+ymLab(base.fora.de)+' a '+ymLab(base.fora.ate)
+      +'. Escolha um mês de '+Math.floor(base.fora.de/100)+' para ver o realizado contra ela.','note')+'</div>';
+    return s;
+  }
   if(!M){
     if(P['performance.abertura']) s+=`<div class="sec-head"><h2>Performance Comercial</h2></div>`
       +call('Fonte "Metas Vendas '+base.anoV+'.xlsx" não encontrada em fontes/. Seção não gerada.','warn');

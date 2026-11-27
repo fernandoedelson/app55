@@ -7,6 +7,7 @@ import math
 from ..datas import ym_shift
 from ..numeros import ordem_chaves_js, soma
 from .analise_vendas import ORDEM_SEG, _dif_meses, _janela, _linha_comercial
+from .ytd import mes_ref      # fim da janela: mês de referência do filtro do ato (padrão, o último mês)
 
 SEG_BONS = ('Campeões', 'Fiéis')
 SEG_RUINS = ('Em risco', 'Hibernando', 'Perdidos')
@@ -220,7 +221,7 @@ def _blocos_do_canal(DATA, A, ym_min, ym_max, janela, fim):
 def canal_do_vendedor(C, params):
     """Detalhamento do clique em aq-esforco: os dez maiores arquitetos da carteira do vendedor."""
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)
     ini = ym_shift(fim, -(janela - 1))
     vn = params.get('vend') or ''
     pares = [p for p in pares_canal(DATA, ini, fim)['pares'] if p['vend'] == vn]
@@ -233,7 +234,7 @@ def canal_do_vendedor(C, params):
 def calcular(C, params=None):
     params = params or {}
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)
     A = arq_agg(DATA, ym_shift(fim, -(janela - 1)), fim)
     out = {'arquitetos.abertura': {'janela': janela, 'fim': fim}}
     if not A['arqs']:
@@ -310,7 +311,7 @@ def calcular(C, params=None):
 def arquitetos_do_vendedor(C, params):
     """Detalhamento: a carteira de arquitetos de um vendedor (recurso 'detalhar')."""
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)
     A = arq_agg(DATA, ym_shift(fim, -(janela - 1)), fim)
     vn = params.get('vend')
     m = A['mat'].get(vn) or {}
@@ -330,7 +331,7 @@ def arquitetos_do_vendedor(C, params):
 def arquitetos_do_segmento(C, params):
     """Detalhamento: arquitetos de um segmento do RFV (recurso 'detalhar')."""
     DATA = C.blob('DATA')
-    janela, fim = _janela(params), C.maxym_vendas
+    janela, fim = _janela(params), mes_ref(C, params)
     R = _rfv(arq_agg(DATA, ym_shift(fim, -(janela - 1)), fim))
     seg = params.get('seg')
     lista = sorted((x for x in (R['itens'] if R else []) if x['seg'] == seg), key=lambda x: -x['v'])

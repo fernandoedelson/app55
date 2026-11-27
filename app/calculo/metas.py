@@ -5,13 +5,14 @@ from .numeros import cagr, soma
 from .sazonalidade import distribui_sazonal, fracao_decorrida, peso_mensal, venda_mensal_por_ano
 
 
-def metas_calc(C):
+def metas_calc(C, fim_ref=None):
+    """fim_ref: até que mês o realizado conta (o filtro do ato da reunião); padrão, o último mês da base."""
     METAS, DATA = C.blob('METAS'), C.blob('DATA')
     if not METAS or not METAS.get('yms'):
         return None
     yms, meta = METAS['yms'], METAS['meta']
     ano = yms[0] // 100
-    fim = min(C.maxym_vendas, yms[-1])
+    fim = min(fim_ref or C.maxym_vendas, C.maxym_vendas, yms[-1])
     real = {}
     for r in DATA['rows']:
         if yms[0] <= r[0] <= fim:

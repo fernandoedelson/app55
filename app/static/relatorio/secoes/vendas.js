@@ -136,6 +136,7 @@ DESENHO.vendas=function(P){
 DESENHO_POS.vendas=function(sec,ctx){
   const A=ctx.payload['vendas.abertura']||{};
   let janela=A.janela||12, segSel=null;
+  const fim=A.fim;      /* fim da janela: o mês de referência do filtro do ato (na página, o último mês) */
   const sel=document.getElementById('av-janela'); if(sel) sel.value=janela;
   const figRFV=()=>{ let el=sec.querySelector('h3[data-blk="av-rfv"]');
     while(el&&(el=el.nextElementSibling)){ if(el.matches('h3[data-blk]')) return null; if(el.matches('.fig')) return el.querySelector('svg'); }
@@ -149,7 +150,7 @@ DESENHO_POS.vendas=function(sec,ctx){
     const det=document.getElementById('rfv-detalhe'); if(!det) return;
     if(segSel===seg){ segSel=null; det.innerHTML=''; marcaSeg(); return; }
     segSel=seg; marcaSeg();
-    const R=await ctx.detalhe('segmento',{janela,seg});
+    const R=await ctx.detalhe('segmento',{janela,seg,fim});
     if(!R.linhas.length){ det.innerHTML=''; return; }
     det.innerHTML=H3('Clientes em “'+esc(seg)+'”', nf(R.linhas.length)+' · '+mi(R.total))
       +table(['Cliente','Valor no período','Pedidos','Meses sem comprar','Tempo de relação','Vendedor(a)','% acumulada'],
@@ -170,7 +171,7 @@ DESENHO_POS.vendas=function(sec,ctx){
   }
   if(sel) sel.addEventListener('change',async e=>{
     janela=+e.target.value; segSel=null;
-    const P=await ctx.buscar({janela});
+    const P=await ctx.buscar({janela,fim});
     document.getElementById('av-body').innerHTML=_avCorpo(P);
     const lb=document.getElementById('av-label'); if(lb) lb.textContent=janela+' meses até '+ymLab((P['vendas.abertura']||A).fim);
     ligar(); ctx.remarcar();

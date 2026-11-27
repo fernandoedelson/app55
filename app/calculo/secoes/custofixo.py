@@ -6,7 +6,7 @@ Parâmetros: custofixo → ent (CONSOLIDADO|FABRICA|DESIGN); custofixo_mensal �
 A composição de um pacote por terceiro/conta sai só por detalhamento (params pac)."""
 import math
 
-from ..datas import ym_shift
+from ..datas import ym_lab, ym_list, ym_shift
 from ..numeros import ordem_chaves_js, soma
 
 CATS = ['Pessoal', 'Facilities', 'Consumo', 'Marketing', 'Terceiros', 'Outros']
@@ -21,13 +21,33 @@ def _janela(CF):
     return (m[0] + '–' + m[-1]).lower() if m else ''
 
 
+def _recorte(C, CF, params):
+    """Índices dos 12 meses guardados que caem em [de, até] (o filtro do ato da reunião); None = todos.
+    Os meses do CF são os 12 que terminam no último mês da DRE."""
+    try:
+        de, ate = int(params.get('de')), int(params.get('ate'))
+    except (TypeError, ValueError):
+        return None
+    n = len(CF.get('meses') or [])
+    yms = ym_list(ym_shift(C.maxym_dre, -(n - 1)), C.maxym_dre) if n else []
+    if not n or len(yms) != n or ym_lab(yms[-1]) != CF['meses'][-1]:
+        return None
+    return [i for i, y in enumerate(yms) if de <= y <= ate]
+
+
 def calcular(C, params=None):
     params = params or {}
     CF = C.blob('CF')
     ent = params.get('ent') if params.get('ent') in ENTS else 'CONSOLIDADO'
+    idx = _recorte(C, CF, params)
+    corta = (lambda v: [v[i] for i in idx]) if idx is not None else (lambda v: v)
     out = {'custofixo.abertura': {'janela': _janela(CF), 'ent': ent}}
-    cat = CF['cat_fabrica'] if ent == 'FABRICA' else CF['cat_loja'] if ent == 'DESIGN' else CF['categoria']
-    meses = CF['meses']
+    if idx is not None and not idx:
+        out['cf-cat'] = {'ent': ent, 'vazio': True, 'janela': _janela(CF)}
+        return out
+    base = CF['cat_fabrica'] if ent == 'FABRICA' else CF['cat_loja'] if ent == 'DESIGN' else CF['categoria']
+    cat = {c: corta(base[c]) for c in CATS}
+    meses = corta(CF['meses'])
     nM = len(meses) or 12
     tot = 0
     totais = {}
@@ -49,16 +69,17 @@ def calcular(C, params=None):
         sd = math.sqrt(soma((x - m) * (x - m) for x in v) / (len(v) or 1))
         vol.append([c, sd / m if m > 0 else 0])
     vol.sort(key=lambda x: -x[1])
-    orig = CF.get('origem') or []
+    orig = corta(CF.get('origem') or [])
     apr = [meses[i] for i in range(len(meses)) if (orig[i] if i < len(orig) else None) != 'razão']
     out['cf-cat'] = {
-        'ent': ent, 'janela': _janela(CF), 'meses': meses, 'nM': nM, 'cats': {c: cat[c] for c in CATS},
+        'ent': ent, 'janela': _janela({'meses': meses}), 'meses': meses, 'nM': nM, 'cats': {c: cat[c] for c in CATS},
+        'recorte': idx is not None,
         'pesfac': pesfac, 'linhas': [[c, totais[c], totais[c] / tot, totais[c] / nM] for c in CATS],
         'tot': tot, 'media': tot / nM, 'vol': vol[0] if vol else ['—', 0],
         'conc': (totais['Pessoal'] + totais['Facilities']) / tot,
         'n_apr': len([o for o in orig if o != 'razão']), 'meses_apr': apr,
     }
-    E = CF['entidade']
+    E = {k: corta(v) for k, v in CF['entidade'].items()}
     tf, tl = soma(E['Fábrica']), soma(E['Loja'])
     nE = len(meses) or 12
     out['cf-ent'] = {'meses': meses, 'fabrica': E['Fábrica'], 'loja': E['Loja'], 'nE': nE,

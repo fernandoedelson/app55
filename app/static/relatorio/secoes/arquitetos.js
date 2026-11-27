@@ -304,6 +304,7 @@ DESENHO.arquitetos=function(P){
 DESENHO_POS.arquitetos=function(sec,ctx){
   const A=ctx.payload['arquitetos.abertura']||{};
   let janela=A.janela||12, vendSel=null, segSel=null;
+  const fim=A.fim;      /* fim da janela: o mês de referência do filtro do ato (na página, o último mês) */
   const sel=document.getElementById('aq-janela'); if(sel) sel.value=janela;
   /* na reunião os blocos são MOVIDOS da seção para o ato: quando isso já aconteceu, as linhas
      não estão mais sob `sec` — a busca então cai para o documento, onde só existe uma cópia */
@@ -322,7 +323,7 @@ DESENHO_POS.arquitetos=function(sec,ctx){
     const det=document.getElementById('aq-detalhe'); if(!det) return;
     if(vendSel===vn){ vendSel=null; det.innerHTML=''; marcaVend(); return; }
     vendSel=vn; marcaVend();
-    const R=await ctx.detalhe('vendedor',{janela,vend:vn});
+    const R=await ctx.detalhe('vendedor',{janela,vend:vn,fim});
     if(!R.linhas.length){ det.innerHTML=call('Sem venda com arquiteto para '+esc(vn)+' na janela.','warn'); return; }
     det.innerHTML=H3('Arquitetos de '+esc(vn), nf(R.linhas.length)+' · '+mi(R.total))
       +table(['Arquiteto / escritório','Venda atribuída','% do vendedor','% acumulada','Exclusivo?','RT efetiva','Meses sem trazer'],
@@ -341,7 +342,7 @@ DESENHO_POS.arquitetos=function(sec,ctx){
     const det=document.getElementById('aqrfv-detalhe'); if(!det) return;
     if(segSel===seg){ segSel=null; det.innerHTML=''; marcaSeg(); return; }
     segSel=seg; marcaSeg();
-    const R=await ctx.detalhe('segmento',{janela,seg});
+    const R=await ctx.detalhe('segmento',{janela,seg,fim});
     if(!R.linhas.length){ det.innerHTML=''; return; }
     det.innerHTML=H3('Arquitetos em “'+esc(seg)+'”', nf(R.linhas.length)+' · '+mi(R.total))
       +table(['Arquiteto / escritório','Venda atribuída','Pedidos','Meses sem trazer','RT efetiva',
@@ -364,7 +365,7 @@ DESENHO_POS.arquitetos=function(sec,ctx){
     const det=document.getElementById('aq-esforco-detalhe'); if(!det) return;
     if(esfSel===vn){ esfSel=null; det.innerHTML=''; marcaEsf(); return; }
     esfSel=vn; marcaEsf();
-    const R=await ctx.detalhe('canal',{janela,vend:vn});
+    const R=await ctx.detalhe('canal',{janela,vend:vn,fim});
     if(!R.linhas.length){ det.innerHTML=''; return; }
     det.innerHTML=H3('A carteira de canal de '+esc(vn), nf(R.n)+' arquitetos · '+mi(R.total))
       +table(['Arquiteto / escritório','Venda atribuída','Pedidos','Meses sem trazer'],
@@ -387,7 +388,7 @@ DESENHO_POS.arquitetos=function(sec,ctx){
   }
   if(sel) sel.addEventListener('change',async e=>{
     janela=+e.target.value; vendSel=null; segSel=null;
-    const P=await ctx.buscar({janela});
+    const P=await ctx.buscar({janela,fim});
     document.getElementById('aq-body').innerHTML=_aqCorpo(P);
     const lb=document.getElementById('aq-label'); if(lb) lb.textContent=janela+' meses até '+ymLab((P['arquitetos.abertura']||A).fim);
     ligar(); ctx.remarcar();

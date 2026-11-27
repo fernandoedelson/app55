@@ -100,7 +100,8 @@ def concentracao_cf(C, ctx):
         return None
     cauda = itens[2:]
     v_cauda = soma(o['v'] for o in cauda)
-    meses = len((CF or {}).get('meses') or []) or 12
+    # os meses que o quadro mostra (o filtro do ato pode recortar os 12 guardados)
+    meses = len(next(iter(CAT.values()), None) or (CF or {}).get('meses') or []) or 12
     ent = ctx.get('entidade')
     sufixo = ('-' + ent.lower()) if ent and ent != 'CONSOLIDADO' else ''
     return destaque('cfConcentracao', dict(ctx, tabela=True), 'concentracao', (duas - .4) * 2,
